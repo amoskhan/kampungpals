@@ -131,6 +131,15 @@ function untraceableProblems(order, scripts) {
     });
 }
 
+// Only database.js may use sb, the connection to Supabase, or make another one.
+function databaseProblems(order, scripts) {
+    return order
+        .filter(script => script !== "database.js")
+        .filter(script => /\b(?:sb|createClient)\b/.test(withoutComments(scripts[script])))
+        .map(script =>
+            `${script}: this calls Supabase itself. Add an action to js/database.js and call that instead.`);
+}
+
 // The text under one "## " heading of the guide.
 function section(guide, heading) {
     const [, text = ""] = guide.split(new RegExp(`^## ${heading}\\s*$`, "m"));
@@ -221,6 +230,7 @@ function scriptProblems({ html, scripts, guide, overrideCount }) {
         ...versionProblems(page),
         ...orderProblems(guide, order),
         ...untraceableProblems(found, scripts),
+        ...databaseProblems(found, scripts),
         ...overrideProblems(guide, findOverrides(found, scripts), overrideCount)
     ];
 }

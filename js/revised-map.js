@@ -592,38 +592,9 @@
 
         try {
 
-            const { data, error } =
-
-                await sb.rpc(
-
-                    "task_has_follow_on",
-
-                    {
-
-                        p_submission_id:
-
-                            submissionId
-
-                    }
-
-                );
-
-            return !error &&
-
-                (
-
-                    Array.isArray(
-
-                        data
-
-                    )
-
-                        ? data[0]
-
-                        : data
-
-                ) === true;
-
+            return await database.hasFollowOnTask(
+                submissionId
+            );
         }
 
         catch (
@@ -645,64 +616,17 @@
 
     ) {
 
-        let data;
-        let error;
-
         try {
 
-            ({ data, error } =
-
-                await sb.rpc(
-
-                    "review_verdict",
-
-                    {
-
-                        p_submission_id:
-
-                            submissionId
-
-                    }
-
-                ));
-
+            return await database.loadReviewVerdict(
+                submissionId
+            );
         }
 
-        catch (
-
-            failure
-
-        ) {
-
-            error =
-
-                failure;
-
-        }
-
-        if (
-
-            error
-
-        ) {
+        catch {
 
             return undefined;
-
         }
-
-        return (
-
-            Array.isArray(
-
-                data
-
-            )
-
-                ? data[0]
-
-                : data
-
-        ) ?? null;
 
     }
 
@@ -1206,81 +1130,11 @@ Enter a task code above to open a task.
 
         }
 
-        let result;
-
-        if (
-
-            currentIdentityType ===
-
-            "guest"
-
-        ) {
-
-            result =
-
-                await sb.rpc(
-
-                    "guest_get_revision_info",
-
-                    {
-
-                        p_submission_id:
-
-                            submissionId
-
-                    }
-
-                );
-
-        }
-
-        else {
-
-            result =
-
-                await sb.rpc(
-
-                    "student_get_revision_info",
-
-                    {
-
-                        p_submission_id:
-
-                            submissionId,
-
-                        p_student_id:
-
-                            currentStudentProfile
-
-                                .student_id
-
-                    }
-
-                );
-
-        }
-
-        if (
-
-            result.error
-
-        ) {
-
-            throw result.error;
-
-        }
-
         const row =
-
-            Array.isArray(
-
-                result.data
-
-            )
-
-                ? result.data[0]
-
-                : result.data;
+            await database.loadRevisionInfo(
+                submissionId,
+                signedInStudentId()
+            );
 
         const info =
 
@@ -1969,47 +1823,11 @@ Enter a task code above to open a task.
                 !correctionId
             ) {
 
-                let result;
-
-                if (
-                    currentIdentityType ===
-                    "guest"
-                ) {
-
-                    result =
-                        await sb.rpc(
-                            "guest_start_corrections",
-                            {
-                                p_submission_id:
-                                    parentId
-                            }
-                        );
-                }
-
-                else {
-
-                    result =
-                        await sb.rpc(
-                            "student_start_corrections",
-                            {
-                                p_submission_id:
-                                    parentId,
-                                p_student_id:
-                                    currentStudentProfile
-                                        .student_id
-                            }
-                        );
-                }
-
-                if (
-                    result.error
-                ) {
-
-                    throw result.error;
-                }
-
                 correctionId =
-                    result.data;
+                    await database.startRevisedMap(
+                        parentId,
+                        signedInStudentId()
+                    );
             }
 
             if (

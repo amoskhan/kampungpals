@@ -76,6 +76,6 @@ These change what `app.js` does without replacing a function, so the test can't 
 
 To add to what a function in `app.js` does, edit it to call your code directly. The app is being taken apart one area at a time, and the number of overrides should only go down. The plan is in [docs/specs/safer-changes.md](docs/specs/safer-changes.md), and the reason is in [ADR 0003](docs/adr/0003-take-the-app-apart-gradually.md).
 
-Put new Supabase calls in `js/database.js`, as an action with a plain name that returns the data and throws the error. Sign-in, Classes, Rosters, Tasks and Reference Maps are there already. Older calls elsewhere still use `sb` directly and move over one area at a time.
+Every Supabase call goes in `js/database.js`, as an action with a plain name that returns the data and throws the error. A test fails if any other script uses `sb`.
 
 Put new logic that needs no page in its own file with a `.test.js` file in `tests/`. Follow `js/reference-fit.js`, which both the browser and Node can load.

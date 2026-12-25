@@ -71,6 +71,18 @@ test("\"Hand in all\" hands in every map in a Class still being drawn", async ({
     expect(errors).toEqual([]);
 });
 
+test("\"Hand in all\" leaves alone a map handed in since the page loaded", async ({ page }) => {
+    await openApp(page, setUpClass);
+    await openFollowOnWindow(page);
+    await page.evaluate(() => {
+        Object.assign(window.fakeSupabase.tables.submissions[0], { status: "submitted", submitted_at: "earlier" });
+    });
+    await page.getByRole("button", { name: "Hand in all (1 map)" }).click();
+    await expect(page.locator("#followOnHandIn")).toContainText("Not handed in: 0 maps");
+
+    expect(await page.evaluate(() => window.fakeSupabase.tables.submissions[0].submitted_at)).toBe("earlier");
+});
+
 test("\"Hand in all\" does nothing if the Teacher cancels", async ({ page }) => {
     await openApp(page, setUpClass);
     await openFollowOnWindow(page);
@@ -106,6 +118,12 @@ test("\"Approve all handed-in maps\" Approves only handed-in maps with no Review
     expect(await reviewFor(page, "map-ali")).toBeNull();
     expect((await reviewFor(page, "map-dan")).verdict).toBe("returned");
     await expect(page.locator("#followOnHandIn")).toContainText("Not reviewed yet: 0 maps");
+
+    // One Reviewed meanwhile by another Teacher would be kept.
+    expect(await page.evaluate(() => window.fakeSupabase.calls
+        .filter(call => call.table === "submission_reviews" && call.op === "upsert")
+        .map(call => call.options)))
+        .toEqual([{ onConflict: "submission_id", ignoreDuplicates: true }]);
 
     // Handing in Ali's map makes it the next to approve.
     await page.getByRole("button", { name: "Hand in all (1 map)" }).click();

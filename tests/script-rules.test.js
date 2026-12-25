@@ -169,6 +169,29 @@ for (const code of [
     });
 }
 
+for (const code of [
+    'sb.from("tasks").select();',
+    'const { rpc } = sb;',
+    "const other = window.supabase.createClient(url, key);"
+]) {
+    test(`calling Supabase outside database.js is a problem: ${code}`, () => {
+        assert.deepEqual(scriptProblems(withExtra(code)), [
+            "extra.js: this calls Supabase itself. Add an action to js/database.js and call that instead."
+        ]);
+    });
+}
+
+test("database.js may call Supabase, and other scripts may mention it", () => {
+    const { html, scripts, guide } = app();
+
+    assert.deepEqual(scriptProblems(app({
+        html: `${html}\n<script src="js/database.js?v=1"></script>`,
+        scripts: { ...scripts, "database.js": "const sb = window.supabase.createClient();" },
+        guide: guide.replace("## Overrides", "3. `database.js`\n## Overrides")
+    })), []);
+    assert.deepEqual(scriptProblems(withExtra("// sb is in database.js")), []);
+});
+
 for (const [how, tag] of [
     ["single quotes", "<script src='js/late.js?v=1'></script>"],
     ["a ./ path", '<script src="./js/late.js?v=1"></script>'],

@@ -2247,6 +2247,15 @@ function scheduleSave() {
 }
 
 
+// The Roster student using this device, or null for a Guest.
+function signedInStudentId() {
+
+    return currentIdentityType === "guest"
+        ? null
+        : currentStudentProfile.student_id;
+}
+
+
 async function saveStudentMap(
     showMessage = true
 ) {
@@ -2311,77 +2320,25 @@ async function saveStudentMap(
         );
 
 
-        let result;
-
-
-        if (
-            currentIdentityType === "guest"
-        ) {
-
-            result =
-                await sb.rpc(
-
-                    "guest_save_project_locked",
-
-                    {
-
-                        p_submission_id:
-                            currentSubmission.id,
-
-                        p_map_data:
-                            serialiseMap(),
-
-                        p_submit:
-                            false,
-
-                        p_editor_token:
-                            EDITOR_TOKEN
-                    }
-                );
-        }
-
-        else {
-
-            result =
-                await sb.rpc(
-
-                    "student_save_project_locked",
-
-                    {
-
-                        p_submission_id:
-                            currentSubmission.id,
-
-                        p_student_id:
-                            currentStudentProfile.student_id,
-
-                        p_map_data:
-                            serialiseMap(),
-
-                        p_submit:
-                            false,
-
-                        p_editor_token:
-                            EDITOR_TOKEN
-                    }
-                );
-        }
-
-
-        if (
-            result.error
-        ) {
-
-            throw result.error;
-        }
+        const newStatus =
+            await database.saveProject({
+                projectId:
+                    currentSubmission.id,
+                studentId:
+                    signedInStudentId(),
+                map:
+                    serialiseMap(),
+                handIn:
+                    false,
+                editorToken:
+                    EDITOR_TOKEN
+            });
 
 
         currentSubmission.status =
 
-            result.data ||
-
+            newStatus ||
             currentSubmission.status ||
-
             "draft";
 
 
@@ -2492,73 +2449,23 @@ async function submitToTeacher() {
 
     try {
 
-        let result;
-
-
-        if (
-            currentIdentityType === "guest"
-        ) {
-
-            result =
-                await sb.rpc(
-
-                    "guest_save_project_locked",
-
-                    {
-
-                        p_submission_id:
-                            currentSubmission.id,
-
-                        p_map_data:
-                            serialiseMap(),
-
-                        p_submit:
-                            true,
-
-                        p_editor_token:
-                            EDITOR_TOKEN
-                    }
-                );
-        }
-
-        else {
-
-            result =
-                await sb.rpc(
-
-                    "student_save_project_locked",
-
-                    {
-
-                        p_submission_id:
-                            currentSubmission.id,
-
-                        p_student_id:
-                            currentStudentProfile.student_id,
-
-                        p_map_data:
-                            serialiseMap(),
-
-                        p_submit:
-                            true,
-
-                        p_editor_token:
-                            EDITOR_TOKEN
-                    }
-                );
-        }
-
-
-        if (
-            result.error
-        ) {
-
-            throw result.error;
-        }
+        const newStatus =
+            await database.saveProject({
+                projectId:
+                    currentSubmission.id,
+                studentId:
+                    signedInStudentId(),
+                map:
+                    serialiseMap(),
+                handIn:
+                    true,
+                editorToken:
+                    EDITOR_TOKEN
+            });
 
 
         currentSubmission.status =
-            result.data ||
+            newStatus ||
             "submitted";
 
 
@@ -2860,38 +2767,11 @@ async function claimCurrentEditLock() {
     }
 
 
-    const {
-        data,
-        error
-    } =
-        await sb.rpc(
-
-            "claim_submission_edit_lock",
-
-            {
-
-                p_submission_id:
-                    currentSubmission.id,
-
-                p_editor_token:
-                    EDITOR_TOKEN
-            }
-        );
-
-
-    if (error) {
-
-        throw error;
-    }
-
-
     const lock =
-
-        Array.isArray(data)
-
-            ? data[0]
-
-            : data;
+        await database.becomeEditor(
+            currentSubmission.id,
+            EDITOR_TOKEN
+        );
 
 
     editLockOwned =
@@ -2967,32 +2847,14 @@ async function renewCurrentEditLock() {
 
     try {
 
-        const {
-            data,
-            error
-        } =
-            await sb.rpc(
-
-                "renew_submission_edit_lock",
-
-                {
-
-                    p_submission_id:
-                        currentSubmission.id,
-
-                    p_editor_token:
-                        EDITOR_TOKEN
-                }
+        const stillEditor =
+            await database.stayEditor(
+                currentSubmission.id,
+                EDITOR_TOKEN
             );
 
 
-        if (error) {
-
-            throw error;
-        }
-
-
-        if (!data) {
+        if (!stillEditor) {
 
             handleLostEditLock(
                 "The editing lock expired or was taken by another device. This copy is now read-only."
@@ -3072,18 +2934,9 @@ async function releaseCurrentEditLock() {
 
     try {
 
-        await sb.rpc(
-
-            "release_submission_edit_lock",
-
-            {
-
-                p_submission_id:
-                    submissionId,
-
-                p_editor_token:
-                    EDITOR_TOKEN
-            }
+        await database.stopBeingEditor(
+            submissionId,
+            EDITOR_TOKEN
         );
     }
 
@@ -12272,60 +12125,11 @@ async function fetchStudentReview(
     }
 
 
-    let result;
-
-
-    if (
-        currentIdentityType === "guest"
-    ) {
-
-        result =
-            await sb.rpc(
-
-                "guest_get_review",
-
-                {
-                    p_submission_id:
-                        submissionId
-                }
-            );
-    }
-
-    else {
-
-        result =
-            await sb.rpc(
-
-                "student_get_review",
-
-                {
-                    p_submission_id:
-                        submissionId,
-
-                    p_student_id:
-                        currentStudentProfile.student_id
-                }
-            );
-    }
-
-
-    if (
-        result.error
-    ) {
-
-        throw result.error;
-    }
-
-
     const reviewRow =
-
-        Array.isArray(
-            result.data
-        )
-
-            ? result.data[0]
-
-            : result.data;
+        await database.loadReviewForStudent(
+            submissionId,
+            signedInStudentId()
+        );
 
 
     if (!reviewRow) {
@@ -12400,39 +12204,34 @@ async function showStudentReviewVerdict(
         return;
     }
 
-    let data;
-    let error;
+    let verdict;
+
 
     try {
-        ({ data, error } =
-            await sb.rpc(
-                "review_verdict",
-                {
-                    p_submission_id:
-                        submissionId
-                }
-            ));
-    }
-    catch (failure) {
-        error =
-            failure;
+
+        verdict =
+            await database.loadReviewVerdict(
+                submissionId
+            );
     }
 
     // Before the database step is run there is simply no verdict to show.
+    catch {
+
+        return;
+    }
+
+
     if (
-        error ||
+
         currentSubmission?.id !== submissionId ||
         studentReviewPanel.hidden
     ) {
         return;
     }
 
-    const verdict =
-        Array.isArray(data)
-            ? data[0]
-            : data;
-
     if (
+
         verdict !== "approved" &&
         verdict !== "returned"
     ) {
@@ -12999,28 +12798,8 @@ async function refreshDraftForTeacher() {
         reviewSubmission.id;
 
 
-    const {
-        data,
-        error
-    } =
-        await sb
-            .from(
-                "submissions"
-            )
-            .select(
-                "id,status,submitted_at,updated_at,map_data"
-            )
-            .eq(
-                "id",
-                submissionId
-            )
-            .single();
-
-
-    if (error) {
-
-        throw error;
-    }
+    const data =
+        await database.loadProjectChanges(submissionId);
 
 
     if (
@@ -13084,40 +12863,15 @@ handInForThemButton.addEventListener(
 
         try {
 
-            const {
-                data,
-                error
-            } =
-                await sb
-                    .from(
-                        "submissions"
-                    )
-                    .update({
-                        status:
-                            "submitted",
-                        submitted_at:
-                            new Date().toISOString()
-                    })
-                    .eq(
-                        "id",
-                        reviewSubmission.id
-                    )
-                    .select()
-                    .single();
-
-
-            if (error) {
-
-                throw error;
-            }
-
-
             reviewSubmission =
-                data;
+                await database.handInProject(
+                    reviewSubmission.id
+                );
 
 
             loadMapData(
-                data.map_data ||
+
+                reviewSubmission.map_data ||
                 {}
             );
 
@@ -13255,25 +13009,12 @@ async function checkEditRequest() {
         currentSubmission.id;
 
 
-    const {
-        data,
-        error
-    } =
-        await sb.rpc(
-            "student_check_edit_request",
-            {
-                p_submission_id:
-                    submissionId,
-                p_editor_token:
-                    EDITOR_TOKEN
-            }
-        );
-
-
-    if (error) {
-
-        throw error;
-    }
+    const turn =
+        await database.checkEditRequest(
+            submissionId,
+            EDITOR_TOKEN
+        ) ||
+        {};
 
 
     if (
@@ -13283,15 +13024,6 @@ async function checkEditRequest() {
 
         return;
     }
-
-
-    const turn =
-        (
-            Array.isArray(data)
-                ? data[0]
-                : data
-        ) ||
-        {};
 
 
     const previous =
@@ -13441,43 +13173,11 @@ async function followEditorMap() {
         currentSubmission.id;
 
 
-    const result =
-
-        currentIdentityType === "guest"
-
-            ? await sb.rpc(
-                "guest_load_project",
-                {
-                    p_submission_id:
-                        submissionId
-                }
-            )
-
-            : await sb.rpc(
-                "student_load_project",
-                {
-                    p_submission_id:
-                        submissionId,
-                    p_student_id:
-                        currentStudentProfile.student_id
-                }
-            );
-
-
-    if (
-        result.error
-    ) {
-
-        throw result.error;
-    }
-
-
     const project =
-        Array.isArray(
-            result.data
-        )
-            ? result.data[0]
-            : result.data;
+        await database.loadProject(
+            submissionId,
+            signedInStudentId()
+        );
 
 
     if (
@@ -13711,31 +13411,17 @@ async function answerEditRequest(
         }
 
 
-        const {
-            data,
-            error
-        } =
-            await sb.rpc(
-                "student_answer_edit_request",
-                {
-                    p_submission_id:
-                        currentSubmission.id,
-                    p_editor_token:
-                        EDITOR_TOKEN,
-                    p_hand_over:
-                        handOver
-                }
+        const answer =
+            await database.answerEditRequest(
+                currentSubmission.id,
+                EDITOR_TOKEN,
+                handOver
             );
 
 
-        if (error) {
-
-            throw error;
-        }
-
-
         if (
-            data === "granted"
+
+            answer === "granted"
         ) {
 
             passTurnTo(
@@ -13752,8 +13438,7 @@ async function answerEditRequest(
 
         statusBar.textContent =
 
-            data === "refused"
-
+            answer === "refused"
                 ? "You kept drawing."
 
                 : `${name} is no longer there, so you are still drawing.`;
@@ -13826,29 +13511,16 @@ askToDrawButton.addEventListener(
 
         try {
 
-            const {
-                data,
-                error
-            } =
-                await sb.rpc(
-                    "student_ask_to_draw",
-                    {
-                        p_submission_id:
-                            submissionId,
-                        p_editor_token:
-                            EDITOR_TOKEN
-                    }
+            const reply =
+                await database.askToDraw(
+                    submissionId,
+                    EDITOR_TOKEN
                 );
 
 
-            if (error) {
-
-                throw error;
-            }
-
-
             if (
-                data === "free"
+
+                reply === "free"
             ) {
 
                 await loadStudentProject(
@@ -13861,7 +13533,8 @@ askToDrawButton.addEventListener(
 
 
             if (
-                data === "waiting"
+
+                reply === "waiting"
             ) {
 
                 editRequestState =
@@ -13919,24 +13592,10 @@ cancelEditRequestButton.addEventListener(
 
         try {
 
-            const {
-                error
-            } =
-                await sb.rpc(
-                    "student_cancel_edit_request",
-                    {
-                        p_submission_id:
-                            currentSubmission.id,
-                        p_editor_token:
-                            EDITOR_TOKEN
-                    }
-                );
-
-
-            if (error) {
-
-                throw error;
-            }
+            await database.cancelEditRequest(
+                currentSubmission.id,
+                EDITOR_TOKEN
+            );
 
 
             editRequestState =
@@ -14323,51 +13982,10 @@ ${escapeHtml(
 
 async function fetchStudentProjects() {
 
-    let result;
-
-
-    if (
-        currentIdentityType === "guest"
-    ) {
-
-        result =
-            await sb.rpc(
-                "guest_project_history"
-            );
-    }
-
-    else {
-
-        result =
-            await sb.rpc(
-
-                "student_project_history",
-
-                {
-                    p_student_id:
-                        currentStudentProfile.student_id
-                }
-            );
-    }
-
-
-    if (
-        result.error
-    ) {
-
-        throw result.error;
-    }
-
-
     const projects =
-
-        Array.isArray(
-            result.data
-        )
-
-            ? result.data
-
-            : [];
+        await database.loadProjects(
+            signedInStudentId()
+        );
 
 
     return Promise.all(
@@ -14628,27 +14246,11 @@ async function openTaskFromCode(
             }
 
 
-            const startResult =
-                await sb.rpc(
-                    "guest_start_project",
-
-                    {
-                        p_task_code:
-                            task.task_code
-                    }
-                );
-
-
-            if (
-                startResult.error
-            ) {
-
-                throw startResult.error;
-            }
-
-
             await loadStudentProject(
-                startResult.data
+
+                await database.startGuestProject(
+                    task.task_code
+                )
             );
 
 
@@ -14909,45 +14511,18 @@ startGroupTaskButton.addEventListener(
 
         try {
 
-            const {
-                data,
-                error
-            } =
+            const startProject =
                 pendingFollowOnFree
-                    ? await sb.rpc(
-                        "student_start_follow_on_project",
-                        {
-                            p_task_code:
-                                pendingTaskLookup.task_code,
-                            p_student_id:
-                                currentStudentProfile.student_id,
-                            p_member_ids:
-                                selectedMembers,
-                            p_hand_in_earlier:
-                                false
-                        }
-                    )
-                    : await sb.rpc(
-                        "student_start_group_project",
-                        {
-                            p_task_code:
-                                pendingTaskLookup.task_code,
-                            p_student_id:
-                                currentStudentProfile.student_id,
-                            p_member_ids:
-                                selectedMembers
-                        }
-                    );
-
-
-            if (error) {
-
-                throw error;
-            }
+                    ? database.startFollowOnProject
+                    : database.startGroupProject;
 
 
             const submissionId =
-                data;
+                await startProject(
+                    pendingTaskLookup.task_code,
+                    currentStudentProfile.student_id,
+                    selectedMembers
+                );
 
 
             groupModal.hidden =
@@ -15049,60 +14624,11 @@ async function loadStudentProject(
 
     try {
 
-        let result;
-
-
-        if (
-            currentIdentityType === "guest"
-        ) {
-
-            result =
-                await sb.rpc(
-
-                    "guest_load_project",
-
-                    {
-                        p_submission_id:
-                            submissionId
-                    }
-                );
-        }
-
-        else {
-
-            result =
-                await sb.rpc(
-
-                    "student_load_project",
-
-                    {
-                        p_submission_id:
-                            submissionId,
-
-                        p_student_id:
-                            currentStudentProfile.student_id
-                    }
-                );
-        }
-
-
-        if (
-            result.error
-        ) {
-
-            throw result.error;
-        }
-
-
         const project =
-
-            Array.isArray(
-                result.data
-            )
-
-                ? result.data[0]
-
-                : result.data;
+            await database.loadProject(
+                submissionId,
+                signedInStudentId()
+            );
 
 
         if (!project) {
@@ -16541,28 +16067,10 @@ async function sendAppFeedback() {
                 `${currentTeacherUser.id}/${feedbackId}/${index + 1}.${APP_FEEDBACK_IMAGE_TYPES[shot.file.type]}`;
 
 
-            const {
-                error
-            } =
-                await sb
-                    .storage
-                    .from(
-                        "app-feedback"
-                    )
-                    .upload(
-                        path,
-                        shot.file,
-                        {
-                            contentType:
-                                shot.file.type
-                        }
-                    );
-
-
-            if (error) {
-
-                throw error;
-            }
+            await database.uploadAppFeedbackScreenshot(
+                path,
+                shot.file
+            );
 
 
             screenshotPaths.push(
@@ -16571,44 +16079,31 @@ async function sendAppFeedback() {
         }
 
 
-        const {
-            error
-        } =
-            await sb
-                .from(
-                    "app_feedback"
-                )
-                .insert({
-                    id:
-                        feedbackId,
-                    teacher_id:
-                        currentTeacherUser.id,
-                    teacher_email:
-                        currentTeacherUser.email ||
-                        null,
-                    teacher_name:
-                        currentTeacherName,
-                    message,
-                    screen:
-                        context.screen,
-                    task_id:
-                        context.taskId,
-                    task_title:
-                        context.taskTitle,
-                    page_url:
-                        window.location.origin +
-                        window.location.pathname,
-                    user_agent:
-                        navigator.userAgent,
-                    screenshot_paths:
-                        screenshotPaths
-                });
-
-
-        if (error) {
-
-            throw error;
-        }
+        await database.sendAppFeedback({
+            id:
+                feedbackId,
+            teacher_id:
+                currentTeacherUser.id,
+            teacher_email:
+                currentTeacherUser.email ||
+                null,
+            teacher_name:
+                currentTeacherName,
+            message,
+            screen:
+                context.screen,
+            task_id:
+                context.taskId,
+            task_title:
+                context.taskTitle,
+            page_url:
+                window.location.origin +
+                window.location.pathname,
+            user_agent:
+                navigator.userAgent,
+            screenshot_paths:
+                screenshotPaths
+        });
 
 
         resetAppFeedbackForm();
@@ -17803,30 +17298,11 @@ async function findClassProjectIds(
         new Set();
 
 
-    const byClass =
-        await sb
-            .from(
-                "submissions"
-            )
-            .select(
-                "id"
-            )
-            .eq(
-                "class_id",
-                classId
-            );
-
-    if (
-        byClass.error
-    ) {
-        throw byClass.error;
-    }
-
-    (byClass.data || []).forEach(
-        row =>
-            ids.add(
-                row.id
-            )
+    (
+        await database.findProjectIdsByClass(classId)
+    ).forEach(
+        id =>
+            ids.add(id)
     );
 
 
@@ -17843,30 +17319,11 @@ async function findClassProjectIds(
         studentIds.length
     ) {
 
-        const memberships =
-            await sb
-                .from(
-                    "submission_members"
-                )
-                .select(
-                    "submission_id"
-                )
-                .in(
-                    "student_id",
-                    studentIds
-                );
-
-        if (
-            memberships.error
-        ) {
-            throw memberships.error;
-        }
-
-        (memberships.data || []).forEach(
-            row =>
-                ids.add(
-                    row.submission_id
-                )
+        (
+            await database.findProjectIdsByStudents(studentIds)
+        ).forEach(
+            id =>
+                ids.add(id)
         );
     }
 
@@ -17957,22 +17414,7 @@ deleteClassButton.addEventListener(
                 projectIds.length
             ) {
 
-                const projectDelete =
-                    await sb
-                        .from(
-                            "submissions"
-                        )
-                        .delete()
-                        .in(
-                            "id",
-                            projectIds
-                        );
-
-                if (
-                    projectDelete.error
-                ) {
-                    throw projectDelete.error;
-                }
+                await database.deleteProjects(projectIds);
             }
 
 
@@ -19115,16 +18557,6 @@ createFollowOnButton.addEventListener(
 );
 
 // The rows a query returned, or its error thrown.
-function rowsOrThrow(
-    result
-) {
-    if (result.error) {
-        throw result.error;
-    }
-
-    return result.data || [];
-}
-
 /*
 Who has handed in their map for this Task, for each of its Classes that this
 Teacher teaches. "No map (absent?)" is everyone else on the Roster.
@@ -19160,37 +18592,21 @@ async function loadHandInSummary(
     const [roster, projects, members] =
         await Promise.all([
             database.loadStudents(classes.map(item => item.id)),
-            sb
-                .from("submissions")
-                .select("id,status,class_id,primary_student_id,submission_number")
-                .eq("task_id", task.id),
-            sb
-                .from("submission_members")
-                .select("submission_id,student_id")
-                .eq("task_id", task.id)
+            database.loadTaskProjects(task.id),
+            database.loadTaskMembers(task.id)
         ]);
 
-    const projectRows =
-        rowsOrThrow(projects);
 
     const reviews =
-        projectRows.length
-            ? rowsOrThrow(
-                await sb
-                    .from("submission_reviews")
-                    .select("submission_id")
-                    .in(
-                        "submission_id",
-                        projectRows.map(project => project.id)
-                    )
-            )
-            : [];
+        await database.findReviewed(
+            projects.map(project => project.id)
+        );
 
     return handInSummary({
         classes,
         roster,
-        projects: projectRows,
-        members: rowsOrThrow(members),
+        projects,
+        members,
         reviews
     });
 }
@@ -19294,20 +18710,7 @@ Students won't be able to change them afterwards.`
     ) {
         return;
     }
-    const { error } =
-        await sb
-            .from("submissions")
-            .update({
-                status:
-                    "submitted",
-                submitted_at:
-                    new Date().toISOString()
-            })
-            .in("id", item.notHandedInIds)
-            .eq("status", "draft");
-    if (error) {
-        throw error;
-    }
+    await database.handInDrafts(item.notHandedInIds);
     await refresh();
 }
 
@@ -19332,39 +18735,10 @@ Each is Approved with no comments. You can still open any of them and change its
     ) {
         return;
     }
-    const savedAt =
-        new Date().toISOString();
-    const { error } =
-        await sb
-            .from("submission_reviews")
-            .upsert(
-                item.unreviewedIds.map(
-                    id => ({
-                        submission_id:
-                            id,
-                        teacher_id:
-                            currentTeacherUser.id,
-                        teacher_feedback:
-                            "",
-                        teacher_annotations:
-                            [],
-                        verdict:
-                            "approved",
-                        updated_at:
-                            savedAt
-                    })
-                ),
-                {
-                    onConflict:
-                        "submission_id",
-                    // Someone may have Reviewed one meanwhile: keep theirs.
-                    ignoreDuplicates:
-                        true
-                }
-            );
-    if (error) {
-        throw error;
-    }
+    await database.approveProjects(
+        item.unreviewedIds,
+        currentTeacherUser.id
+    );
     await refresh();
 }
 
@@ -20240,108 +19614,7 @@ deleteTaskButton.addEventListener(
                 null;
 
 
-            const submissionsLookup =
-                await sb
-                    .from(
-                        "submissions"
-                    )
-                    .select(
-                        "id"
-                    )
-                    .eq(
-                        "task_id",
-                        taskId
-                    );
-
-
-            if (
-                submissionsLookup.error
-            ) {
-
-                throw submissionsLookup.error;
-            }
-
-
-            const submissionIds =
-                (
-                    submissionsLookup.data ||
-                    []
-                )
-                    .map(
-                        submission =>
-                            submission.id
-                    )
-                    .filter(Boolean);
-
-
-            if (
-                submissionIds.length
-            ) {
-
-                const reviewDelete =
-                    await sb
-                        .from(
-                            "submission_reviews"
-                        )
-                        .delete()
-                        .in(
-                            "submission_id",
-                            submissionIds
-                        );
-
-
-                if (
-                    reviewDelete.error
-                ) {
-
-                    throw reviewDelete.error;
-                }
-            }
-
-
-            if (
-                submissionIds.length
-            ) {
-
-                const memberDelete =
-                    await sb
-                        .from(
-                            "submission_members"
-                        )
-                        .delete()
-                        .in(
-                            "submission_id",
-                            submissionIds
-                        );
-
-
-                if (
-                    memberDelete.error
-                ) {
-
-                    throw memberDelete.error;
-                }
-            }
-
-
-            const submissionDelete =
-                await sb
-                    .from(
-                        "submissions"
-                    )
-                    .delete()
-                    .eq(
-                        "task_id",
-                        taskId
-                    );
-
-
-            if (
-                submissionDelete.error
-            ) {
-
-                throw submissionDelete.error;
-            }
+            await database.deleteTaskProjects(taskId);
 
 
             // A Follow-on Task can share this image; keep it while it is used.
@@ -21488,103 +20761,42 @@ async function fetchTaskProjects(
     taskId
 ) {
 
-    const {
-        data,
-        error
-    } =
-        await sb
-            .from(
-                "submissions"
-            )
-            .select(
-                `
-id,
-student_name,
-class_name,
-group_name,
-status,
-updated_at,
-submitted_at
-`
-            )
-            .eq(
-                "task_id",
-                taskId
-            );
-
-
-    if (error) {
-
-        throw error;
-    }
-
-
     const items =
-        data ||
-        [];
+        await database.loadTaskProjects(taskId);
 
 
     const markedAt =
         new Map();
 
 
-    if (
-        items.length
-    ) {
+    const reviews =
+        await database.loadReviews(
+            items.map(
+                item =>
+                    item.id
+            )
+        );
 
-        const reviews =
-            await sb
-                .from(
-                    "submission_reviews"
-                )
-                .select(
-                    `
-submission_id,
-teacher_feedback,
-teacher_annotations,
-updated_at
-`
-                )
-                .in(
-                    "submission_id",
-                    items.map(
-                        item =>
-                            item.id
-                    )
+
+    reviews.forEach(
+
+        review => {
+
+            const snapshot =
+                normaliseTeacherReviewSnapshot(
+                    review
                 );
 
 
-        if (
-            reviews.error
-        ) {
+            if (snapshot) {
 
-            throw reviews.error;
-        }
-
-
-        (
-            reviews.data ||
-            []
-        ).forEach(
-
-            review => {
-
-                const snapshot =
-                    normaliseTeacherReviewSnapshot(
-                        review
-                    );
-
-
-                if (snapshot) {
-
-                    markedAt.set(
-                        review.submission_id,
-                        review.updated_at
-                    );
-                }
+                markedAt.set(
+                    review.submission_id,
+                    review.updated_at
+                );
             }
-        );
-    }
+        }
+    );
 
 
     return items
@@ -22265,39 +21477,15 @@ async function latestProjectsForGallery(
         );
 
 
-    const memberResult =
-        await sb
-            .from(
-                "submission_members"
-            )
-            .select(
-                `
-submission_id,
-student_id
-`
-            )
-            .in(
-                "submission_id",
-                submissionIds
-            );
-
-
-    if (
-        memberResult.error
-    ) {
-
-        throw memberResult.error;
-    }
+    const members =
+        await database.loadProjectMembers(submissionIds);
 
 
     const membersBySubmission =
         new Map();
 
 
-    (
-        memberResult.data ||
-        []
-    )
+    members
         .forEach(
             row => {
 
@@ -22489,34 +21677,8 @@ async function fetchGalleryProjects(
         ids.length
     ) {
 
-        const {
-            data,
-            error
-        } =
-            await sb
-                .from(
-                    "submissions"
-                )
-                .select(
-                    "id,updated_at,map_data"
-                )
-                .in(
-                    "id",
-                    ids
-                );
-
-
-        if (
-            error
-        ) {
-
-            throw error;
-        }
-
-
         (
-            data ||
-            []
+            await database.loadProjectMaps(ids)
         )
             .forEach(
                 row =>
@@ -23473,34 +22635,24 @@ async function openSubmissionReview(
     } = {}
 ) {
 
-    const submissionResult =
-        await sb
-            .from(
-                "submissions"
-            )
-            .select("*")
-            .eq(
-                "id",
-                id
-            )
-            .single();
+    let data;
 
 
-    if (
-        submissionResult.error
-    ) {
+    try {
+
+        data =
+            await database.loadProjectToMark(id);
+    }
+
+    catch (error) {
 
         alert(
-            submissionResult.error.message
+            error.message
         );
 
 
         return;
     }
-
-
-    const data =
-        submissionResult.data;
 
 
     reviewSubmission =
@@ -23522,71 +22674,59 @@ async function openSubmissionReview(
     );
 
 
-    const [reviewResult, revisedResult] =
-        await Promise.all([
-            sb
-                .from(
-                    "submission_reviews"
-                )
-                .select(
-                    "*"
-                )
-                .eq(
-                    "submission_id",
-                    id
-                )
-                .maybeSingle(),
-            sb
-                .from(
-                    "submissions"
-                )
-                .select(
-                    "id"
-                )
-                .eq(
-                    "parent_submission_id",
-                    id
-                )
-        ]);
+    let review;
 
-    if (
-        reviewResult.error
-    ) {
+
+    try {
+
+        [review, reviewRevisedMapStarted] =
+            await Promise.all([
+
+                database.loadReview(id),
+
+                // If this can't be checked, the choice stays open.
+                database
+                    .hasRevisedMap(id)
+                    .catch(
+                        () => false
+                    )
+            ]);
+    }
+
+    catch (error) {
+
         alert(
-            reviewResult.error.message
+            error.message
         );
+
+
         return;
     }
 
-    reviewRevisedMapStarted =
-        Boolean(
-            revisedResult.data?.length
-        );
-
     reviewLastSeenSavedAt =
-        reviewResult.data?.updated_at ??
+        review?.updated_at ??
         null;
 
 
     annotations =
 
         Array.isArray(
-            reviewResult.data?.teacher_annotations
+            review?.teacher_annotations
         )
 
             ? deepClone(
-                reviewResult.data.teacher_annotations
+                review.teacher_annotations
             )
 
             : [];
 
 
     teacherFeedbackText.value =
-        reviewResult.data?.teacher_feedback ??
+        review?.teacher_feedback ??
         "";
 
     showReviewVerdict(
-        reviewResult.data?.verdict ||
+        review?.verdict ||
         null
     );
 
@@ -23789,28 +22929,22 @@ async function confirmNoNewerReview(
     submissionId
 ) {
 
-    const latest =
-        await sb
-            .from(
-                "submission_reviews"
-            )
-            .select(
-                "updated_at"
-            )
-            .eq(
-                "submission_id",
-                submissionId
-            )
-            .maybeSingle();
+    let latest;
 
 
-    if (
-        latest.error
-    ) {
+    try {
+
+        latest =
+            await database.loadReview(submissionId);
+    }
+
+    catch (error) {
 
         console.warn(
+
             "Could not check for other Teachers' changes:",
-            latest.error
+
+            error
         );
 
 
@@ -23821,7 +22955,7 @@ async function confirmNoNewerReview(
 
 
     const latestSavedAt =
-        latest.data?.updated_at ??
+        latest?.updated_at ??
         null;
 
 
@@ -23921,58 +23055,25 @@ saveTeacherFeedbackButton.addEventListener(
         }
 
 
-        const savedAt =
-            new Date().toISOString();
-
-
         try {
 
-            const reviewSave =
-                await sb
-                    .from(
-                        "submission_reviews"
-                    )
-                    .upsert(
-
-                        {
-                            submission_id:
-                                reviewSubmission.id,
-
-                            teacher_id:
-                                currentTeacherUser.id,
-
-                            teacher_annotations:
-                                annotations,
-
-                            teacher_feedback:
-                                teacherFeedbackText.value,
-                            verdict,
-                            updated_at:
-                                savedAt
-                        },
-
-                        {
-                            onConflict:
-                                "submission_id"
-                        }
-                    )
-                    .select(
-                        "updated_at"
-                    )
-                    .single();
-
-
-            if (
-                reviewSave.error
-            ) {
-
-                throw reviewSave.error;
-            }
-
-
             reviewLastSeenSavedAt =
-                reviewSave.data?.updated_at ??
-                savedAt;
+                await database.saveReview({
+
+                    submission_id:
+                        reviewSubmission.id,
+
+                    teacher_id:
+                        currentTeacherUser.id,
+
+                    teacher_annotations:
+                        annotations,
+
+                    teacher_feedback:
+                        teacherFeedbackText.value,
+
+                    verdict
+                });
 
 
             setCloudStatus(
@@ -25283,28 +24384,15 @@ async function downloadAllMaps(
 
     const [projects, members] =
         await Promise.all([
-            sb
-                .from("submissions")
-                .select("id,student_name,class_name,group_name,status,updated_at,submitted_at,submission_number")
-                .eq("task_id", task.id),
-            sb
-                .from("submission_members")
-                .select("submission_id,student_id")
-                .eq("task_id", task.id)
+            database.loadTaskProjects(task.id),
+            database.loadTaskMembers(task.id)
         ]);
-
-    if (projects.error) {
-        throw projects.error;
-    }
-
-    if (members.error) {
-        throw members.error;
-    }
 
     const files =
         mapsToDownload({
-            projects: projects.data || [],
-            members: members.data || [],
+            projects,
+            members,
+            
             taskTitle: task.title
         });
 
@@ -25322,18 +24410,13 @@ async function downloadAllMaps(
     }
 
     const maps =
-        await sb
-            .from("submissions")
-            .select("id,map_data")
-            .in("id", files.map(file => file.submission.id));
-
-    if (maps.error) {
-        throw maps.error;
-    }
+        await database.loadProjectMaps(
+            files.map(file => file.submission.id)
+        );
 
     const mapData =
         new Map(
-            (maps.data || []).map(
+            maps.map(
                 row => [row.id, row.map_data]
             )
         );
@@ -25741,64 +24824,7 @@ async function deleteStudentSubmissionProgress(
 
     try {
 
-        const reviewDelete =
-            await sb
-                .from(
-                    "submission_reviews"
-                )
-                .delete()
-                .eq(
-                    "submission_id",
-                    submission.id
-                );
-
-
-        if (
-            reviewDelete.error
-        ) {
-
-            throw reviewDelete.error;
-        }
-
-
-        const memberDelete =
-            await sb
-                .from(
-                    "submission_members"
-                )
-                .delete()
-                .eq(
-                    "submission_id",
-                    submission.id
-                );
-
-
-        if (
-            memberDelete.error
-        ) {
-
-            throw memberDelete.error;
-        }
-
-
-        const submissionDelete =
-            await sb
-                .from(
-                    "submissions"
-                )
-                .delete()
-                .eq(
-                    "id",
-                    submission.id
-                );
-
-
-        if (
-            submissionDelete.error
-        ) {
-
-            throw submissionDelete.error;
-        }
+        await database.deleteProject(submission.id);
 
 
         await loadSubmissions();
@@ -25840,32 +24866,6 @@ function isMissingDatabaseFunction(
         error?.code === "42883";
 }
 
-async function followOnRows(
-    name,
-    args
-) {
-    const {
-        data,
-        error
-    } =
-        await sb.rpc(
-            name,
-            args
-        );
-
-    if (error) {
-        throw error;
-    }
-
-    if (data == null) {
-        return [];
-    }
-
-    return Array.isArray(data)
-        ? data
-        : [data];
-}
-
 /*
 A Follow-on map that is still empty and was never copied (for example, started
 before the earlier map could be found) is filled from the earlier map as it
@@ -25875,20 +24875,7 @@ async function fillEmptyFollowOnProject(
     submissionId
 ) {
     try {
-        const {
-            error
-        } =
-            await sb.rpc(
-                "follow_on_fill_empty_project",
-                {
-                    p_submission_id:
-                        submissionId
-                }
-            );
-
-        if (error) {
-            throw error;
-        }
+        await database.fillEmptyFollowOnProject(submissionId);
     }
 
     catch (error) {
@@ -25915,15 +24902,10 @@ async function startFollowOnProject(
     let info;
 
     try {
-        [info] =
-            await followOnRows(
-                "follow_on_start_info",
-                {
-                    p_task_code:
-                        task.task_code,
-                    p_student_id:
-                        studentId
-                }
+        info =
+            await database.loadFollowOnStartInfo(
+                task.task_code,
+                studentId
             );
     }
 
@@ -25973,25 +24955,15 @@ async function startFollowOnProject(
         );
     }
 
-    const [submissionId] =
+    const submissionId =
         studentId
-            ? await followOnRows(
-                "student_start_follow_on_project",
-                {
-                    p_task_code:
-                        task.task_code,
-                    p_student_id:
-                        studentId,
-                    p_member_ids:
-                        []
-                }
+            ? await database.startFollowOnProject(
+                task.task_code,
+                studentId,
+                []
             )
-            : await followOnRows(
-                "guest_start_follow_on_project",
-                {
-                    p_task_code:
-                        task.task_code
-                }
+            : await database.startGuestFollowOnProject(
+                task.task_code
             );
 
     await loadStudentProject(
@@ -26011,14 +24983,9 @@ async function openJoinGroup(
     studentId
 ) {
     const groups =
-        await followOnRows(
-            "student_list_follow_on_groups",
-            {
-                p_task_code:
-                    task.task_code,
-                p_student_id:
-                    studentId
-            }
+        await database.loadGroupsToJoin(
+            task.task_code,
+            studentId
         );
     const list =
         $("joinGroupList");
@@ -26115,17 +25082,11 @@ $("confirmJoinGroupButton").addEventListener(
         button.disabled =
             true;
         try {
-            const [submissionId] =
-                await followOnRows(
-                    "student_join_follow_on_group",
-                    {
-                        p_task_code:
-                            pendingJoinGroup.task.task_code,
-                        p_student_id:
-                            pendingJoinGroup.studentId,
-                        p_submission_id:
-                            chosen.value
-                    }
+            const submissionId =
+                await database.joinGroup(
+                    pendingJoinGroup.task.task_code,
+                    pendingJoinGroup.studentId,
+                    chosen.value
                 );
             closeJoinGroup();
             await loadStudentProject(
@@ -26279,24 +25240,11 @@ async function openEarlierMapForStudent(
     submissionId,
     title
 ) {
-    const [project] =
-        currentIdentityType === "guest"
-            ? await followOnRows(
-                "guest_load_project",
-                {
-                    p_submission_id:
-                        submissionId
-                }
-            )
-            : await followOnRows(
-                "student_load_project",
-                {
-                    p_submission_id:
-                        submissionId,
-                    p_student_id:
-                        currentStudentProfile.student_id
-                }
-            );
+    const project =
+        await database.loadProject(
+            submissionId,
+            signedInStudentId()
+        );
 
     if (!project) {
         throw new Error(
@@ -26324,41 +25272,44 @@ async function openEarlierMapForStudent(
 async function openEarlierMapForTeacher(
     submissionId
 ) {
-    const [projectResult, reviewResult] =
+    const [project, review] =
         await Promise.all([
-            sb
-                .from("submissions")
-                .select("map_data, task_id")
-                .eq("id", submissionId)
-                .maybeSingle(),
-            sb
-                .from("submission_reviews")
-                .select("teacher_feedback, teacher_annotations")
-                .eq("submission_id", submissionId)
-                .maybeSingle()
+
+            database.loadEarlierProject(submissionId),
+
+            // The map is still worth showing without its Review.
+            database
+                .loadReview(submissionId)
+                .catch(
+                    () => null
+                )
         ]);
 
-    if (projectResult.error || !projectResult.data) {
-        throw projectResult.error ||
-            new Error("The earlier map could not be opened.");
+
+    if (!project) {
+
+        throw new Error(
+            "The earlier map could not be opened."
+        );
     }
 
     const earlierTask =
         teacherTasks.find(
             task =>
-                task.id === projectResult.data.task_id
+                task.id === project.task_id
         );
 
     showEarlierMap({
         title:
             `${earlierTask?.title || "Earlier Task"} · view only`,
         mapData:
-            projectResult.data.map_data,
+            project.map_data,
         feedback:
-            reviewResult.data?.teacher_feedback,
+            review?.teacher_feedback,
+
         annotations:
-            Array.isArray(reviewResult.data?.teacher_annotations)
-                ? reviewResult.data.teacher_annotations
+            Array.isArray(review?.teacher_annotations)
+                ? review.teacher_annotations
                 : []
     });
 }
@@ -26509,14 +25460,8 @@ async function refreshFollowOnLinks() {
     let links;
 
     try {
-        [links] =
-            await followOnRows(
-                "project_task_links",
-                {
-                    p_submission_ids:
-                        [submissionId]
-                }
-            );
+        links =
+            await database.loadTaskLinks(submissionId);
     }
 
     catch (error) {
@@ -26625,14 +25570,9 @@ async function openAddGroupmate() {
         $("addGroupmateList");
 
     const free =
-        await followOnRows(
-            "student_list_follow_on_free",
-            {
-                p_task_code:
-                    currentTask.task_code,
-                p_student_id:
-                    currentStudentProfile.student_id
-            }
+        await database.loadFreeClassmates(
+            currentTask.task_code,
+            currentStudentProfile.student_id
         );
 
     list.innerHTML =
@@ -26719,16 +25659,10 @@ $("confirmAddGroupmateButton").addEventListener(
             true;
 
         try {
-            await followOnRows(
-                "student_add_groupmate",
-                {
-                    p_submission_id:
-                        currentSubmission.id,
-                    p_student_id:
-                        currentStudentProfile.student_id,
-                    p_new_member_id:
-                        chosen.value
-                }
+            await database.addGroupmate(
+                currentSubmission.id,
+                currentStudentProfile.student_id,
+                chosen.value
             );
 
             closeAddGroupmate();

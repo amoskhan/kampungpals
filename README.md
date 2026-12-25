@@ -71,7 +71,7 @@ npm test
 
 ### Browser tests
 
-`tests/browser/` runs the real app in Chromium with Supabase replaced by an in-memory fake (`fake-supabase.js`), so nothing touches real data. They cover the App Tutorial, the Task editor, opening a Task, Reviews, Revised Maps, Follow-on Tasks and getting a Class ready for one. Set them up once, then run them:
+`tests/browser/` runs the real app in Chromium with Supabase replaced by an in-memory fake (`fake-supabase.js`), so nothing touches real data. They cover signing in, the App Tutorial, the Task editor, opening a Task, Reviews, Revised Maps, Follow-on Tasks and getting a Class ready for one. Set them up once, then run them:
 
 ```sh
 cd tests/browser
@@ -80,7 +80,7 @@ npx playwright install chromium
 npm test
 ```
 
-Each test sets up the rows and server replies it needs in `window.fakeSupabase`. `app.js` there has the shared steps: open the app, sign in as a Teacher, open a Project as a student or Guest, and draw a Landmark. The rest of the app has no automated tests yet, so check other changes in a browser.
+Each test sets up the rows, server replies and errors it needs in `window.fakeSupabase`. `app.js` there has the shared steps: open the app, sign in as a Teacher, open a Project as a student or Guest, and draw a Landmark. The rest of the app has no automated tests yet, so check other changes in a browser.
 
 ## How the code is arranged
 
@@ -96,6 +96,7 @@ kampungpals/
 │   ├── reference-fit.js    # how a Reference Map fills the map area
 │   ├── follow-on.js        # rules and wording for Follow-on Tasks
 │   ├── map-downloads.js    # file names, sizes and formats for map downloads
+│   ├── database.js         # calls to Supabase (sign-in so far)
 │   ├── app.js              # the main app
 │   ├── map-tools.js        # extra drawing tools and Review comments
 │   ├── revised-map.js      # Task folders and Revised Maps

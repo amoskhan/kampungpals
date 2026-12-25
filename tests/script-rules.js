@@ -5,7 +5,7 @@ script-rules.test.js runs them on the real app.
 scriptProblems returns one plain sentence for each problem, or an empty list.
 */
 function localFiles(html) {
-    return [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"?]+)(?:\?v=([^"]*))?"/g)]
+    return [...html.matchAll(/(?:src|href)\s*=\s*["'](?:\.?\/)?((?:js|css)\/[^"'?]+)(?:\?v=([^"']*))?["']/g)]
         .map(([, path, version]) => ({ path, version }));
 }
 
@@ -27,21 +27,35 @@ function versionProblems(html) {
     return problems;
 }
 
+function pageProblems(html, scripts) {
+    const problems = loadOrder(html)
+        .filter(name => !(name in scripts))
+        .map(name => `index.html: js/${name} is loaded, but there is no such file.`);
+
+    if (/<script(?![^>]*\ssrc\s*=)[^>]*>/i.test(html)) {
+        problems.push(
+            "index.html: put scripts in js/, not in the page, so they can be checked."
+        );
+    }
+
+    return problems;
+}
+
 function loadOrder(html) {
     return localFiles(html)
         .filter(file => file.path.startsWith("js/"))
         .map(file => file.path.slice("js/".length));
 }
 
-// Removes comments that start a line. A comment after code on the same line stays.
+// Removes comments that start a line or follow the end of a statement or block.
 function withoutComments(code) {
     return code
         .replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, "")
-        .replace(/^[ \t]*\/\/.*$/gm, "");
+        .replace(/(^|[;,{}()])[ \t]*\/\/.*$/gm, "$1");
 }
 
 function topLevelFunctions(code) {
-    return [...code.matchAll(/^(?:async )?function\s*\*?\s*([\w$]+)/gm)]
+    return [...code.matchAll(/^(?:(?:async )?function\s*\*?|var)\s*([\w$]+)/gm)]
         .map(match => match[1]);
 }
 
@@ -71,15 +85,50 @@ function findOverrides(order, scripts) {
     const assignment =
         /(\b(?:const|let|var)\s+)?(?<![\w$.-])(?:(?:window|globalThis|self)\s*(?:\.\s*|\[\s*["'`]))?([\w$]+)(?:["'`]\s*\])?\s*(?:\|\||&&|\?\?)?=(?![=>])/g;
 
+    // [a, b] = ... and ({ a, b } = ...)
+    const unpacking = /^[ \t]*(?:\[([^\]=;]*)\]|\(\{([^}=;]*)\})\s*=(?![=>])/gm;
+
     for (const [script, text] of code) {
         for (const [, declares, name] of text.matchAll(assignment)) {
             if (!declares && declaredIn.has(name)) {
                 add(name, script);
             }
         }
+
+        for (const [, list, object] of text.matchAll(unpacking)) {
+            for (const [name] of (list || object || "").matchAll(/[\w$]+/g)) {
+                if (declaredIn.has(name)) {
+                    add(name, script);
+                }
+            }
+        }
     }
 
     return overrides;
+}
+
+/*
+Ways of setting shared names that findOverrides can't follow, so they are not
+allowed at all: Object.assign(window, ...) and a computed window[name].
+*/
+function untraceableProblems(order, scripts) {
+    const patterns = [
+        /Object\s*\.\s*(?:assign|definePropert(?:y|ies))\(\s*(?:window|globalThis|self)\b/g,
+        /(?<![\w$.])(?:window|globalThis|self)\s*\[(?!\s*(["'`])[\w$]+\1\s*\])[^\]]*\]\s*=(?![=>])/g
+    ];
+
+    return order.flatMap(script => {
+        const code = withoutComments(scripts[script]);
+
+        return patterns.flatMap(pattern =>
+            [...code.matchAll(pattern)].map(match => {
+                const line = code.slice(match.index).trimStart().split("\n")[0];
+
+                return `${script}: this sets shared names in a way the check can't follow: ` +
+                    `${line.slice(0, 40)}. Call the code directly instead.`;
+            })
+        );
+    });
 }
 
 // The text under one "## " heading of the guide.
@@ -163,12 +212,16 @@ guide          CLAUDE.md
 overrideCount  how many overrides there should be
 */
 function scriptProblems({ html, scripts, guide, overrideCount }) {
-    const order = loadOrder(html);
+    const page = html.replace(/<!--[\s\S]*?-->/g, "");
+    const order = loadOrder(page);
+    const found = order.filter(name => name in scripts);
 
     return [
-        ...versionProblems(html),
+        ...pageProblems(page, scripts),
+        ...versionProblems(page),
         ...orderProblems(guide, order),
-        ...overrideProblems(guide, findOverrides(order, scripts), overrideCount)
+        ...untraceableProblems(found, scripts),
+        ...overrideProblems(guide, findOverrides(found, scripts), overrideCount)
     ];
 }
 

@@ -74,6 +74,7 @@ These change what `app.js` does without replacing a function, so the test can't 
 
 - **Task Code box and button:** `revised-map.js` swaps both for copies, so listeners added to them in `app.js` never run.
 - **Handing in a Revised Map:** `revised-map.js` catches the click on the hand-in button and stops `app.js` from seeing it.
+- **Clear Ink on a Review:** `map-tools.js` puts its own button in place of the one in `index.html`, so the listener in `app.js` never runs. The new button keeps point comments.
 - **App Tutorial buttons:** while it runs, `tutorial.js` catches clicks on Save Now, hand in, download, My Projects and Clear Entire Map before `app.js` does.
 - **"Hide map markings" button:** `map-tools.js` watches its label and rewrites "teacher markings" as "map markings".
 - **Save button on a Review:** `map-tools.js` watches its label, rewrites "Save feedback + ink" as "Save review", and changes the status message after saving.

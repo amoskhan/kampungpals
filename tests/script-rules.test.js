@@ -91,7 +91,10 @@ for (const [how, code] of [
     ["assigning to it", "save = async () => {};"],
     ["assigning through window", "window.save = () => {};"],
     ["assigning through window by name", 'window["save"] = () => {};'],
-    ["declaring it again", "function save() {}"]
+    ["declaring it again", "function save() {}"],
+    ["declaring it again with var", "var save = () => {};"],
+    ["unpacking a list", "[save] = [() => {}];"],
+    ["unpacking an object", "({ data, save } = tools);"]
 ]) {
     test(`a new override made by ${how} is a problem`, () => {
         assert.deepEqual(scriptProblems(withExtra(code)), NEW_OVERRIDE);
@@ -104,8 +107,10 @@ test("using a function, or its name for something else, is not an override", () 
         "if (save === undo) {}",
         "const tools = { save: 1 };",
         "tools.save = 2;",
+        "({ data, error } = tools);",
         "(() => { const undo = 1; let save = undo; })();",
         "const html = '<button data-save=\"1\">';",
+        "undo(); // save = nothing",
         "// save = nothing",
         "/* undo = nothing */"
     ].join("\n");
@@ -149,4 +154,57 @@ test("the guide's script order must match index.html", () => {
     assert.deepEqual(scriptProblems(app({ guide })), [
         "CLAUDE.md: the script order is extra.js, main.js, but index.html loads main.js, extra.js."
     ]);
+});
+
+for (const code of [
+    "Object.assign(window, { save() {} });",
+    'Object.defineProperty(window, "save", { value: undo });',
+    'window["sa" + "ve"] = undo;'
+]) {
+    test(`replacing functions in a way the check can't follow is a problem: ${code}`, () => {
+        assert.deepEqual(scriptProblems(withExtra(code)), [
+            "extra.js: this sets shared names in a way the check can't follow: " +
+                `${code.slice(0, 40)}. Call the code directly instead.`
+        ]);
+    });
+}
+
+for (const [how, tag] of [
+    ["single quotes", "<script src='js/late.js?v=1'></script>"],
+    ["a ./ path", '<script src="./js/late.js?v=1"></script>'],
+    ["other attributes first", '<script defer src="js/late.js?v=1"></script>']
+]) {
+    test(`a script added with ${how} is still checked`, () => {
+        const { html, scripts } = app();
+        const problems = scriptProblems(app({
+            html: `${html}\n${tag}`,
+            scripts: { ...scripts, "late.js": "undo = () => {};" }
+        }));
+
+        assert.match(problems[0], /index\.html loads main\.js, extra\.js, late\.js\./);
+        assert.match(problems[1], /undo is overridden by late\.js/);
+    });
+}
+
+test("a script written inside index.html is a problem", () => {
+    const html = app().html + "\n<script>save = undo;</script>";
+
+    assert.deepEqual(scriptProblems(app({ html })), [
+        "index.html: put scripts in js/, not in the page, so they can be checked."
+    ]);
+});
+
+test("a script that index.html loads but isn't in js/ is a problem", () => {
+    const html = app().html + '\n<script src="js/gone.js?v=1"></script>';
+
+    assert.equal(
+        scriptProblems(app({ html }))[0],
+        "index.html: js/gone.js is loaded, but there is no such file."
+    );
+});
+
+test("a script tag that is commented out is ignored", () => {
+    const html = app().html + '\n<!-- <script src="js/gone.js"></script> -->';
+
+    assert.deepEqual(scriptProblems(app({ html })), []);
 });

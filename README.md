@@ -57,7 +57,7 @@ These need only [Node.js](https://nodejs.org), and have been run on version 22:
 node --test
 ```
 
-They cover the logic in `js/project-access.js`, `js/reference-fit.js`, `js/follow-on.js` and `js/map-downloads.js`. They also check the scripts themselves: that the `?v=` numbers match, and that [CLAUDE.md](CLAUDE.md) lists the right script order and overrides.
+They cover the logic in `js/project-access.js`, `js/reference-fit.js`, `js/follow-on.js` and `js/map-downloads.js`. They also check the scripts themselves: that the `?v=` numbers match, and that [CLAUDE.md](CLAUDE.md) lists the right script order, that no script replaces another's functions, and that only `js/database.js` calls Supabase.
 
 ### Database tests
 
@@ -86,7 +86,7 @@ Each test sets up the rows, server replies and errors it needs in `window.fakeSu
 
 ```text
 kampungpals/
-├── CLAUDE.md               # guide for AI agents, including the overrides
+├── CLAUDE.md               # guide for AI agents
 ├── index.html              # the app's single page
 ├── privacy.html            # privacy policy
 ├── css/
@@ -115,7 +115,7 @@ kampungpals/
 └── GLOSSARY.md             # what the app's words mean
 ```
 
-`map-tools.js` and `revised-map.js` change some functions from `app.js` as they load, so the order in `index.html` matters. [CLAUDE.md](CLAUDE.md#overrides) lists every one.
+Later scripts use earlier ones as they load, so the order in `index.html` matters.
 
 ## Publishing
 

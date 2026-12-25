@@ -2567,35 +2567,25 @@ Enter a task code above to open a task.
         }
     );
 
-    /*
-    The old More-menu My Projects button already calls the base
-    returnToStudentProfile(). Because our history renderer is scoped,
-    it also returns to the current task folder rather than exposing
-    every task.
-    */
+    function projectIsClosing() {
 
-    backToProfileButton.addEventListener(
-        "click",
-        () => {
+        currentRevisionInfo =
+            null;
 
-            currentRevisionInfo =
-                null;
+        parentReviewForCorrections =
+            null;
 
-            parentReviewForCorrections =
-                null;
+        reviewActions.hidden =
+            true;
 
-            reviewActions.hidden =
-                true;
+        correctionNote.hidden =
+            true;
 
-            correctionNote.hidden =
-                true;
+        inkNote.hidden =
+            true;
 
-            inkNote.hidden =
-                true;
-
-            hideQuickMyProjectsButton();
-        }
-    );
+        hideQuickMyProjectsButton();
+    }
 
     /* =========================================================
 
@@ -2633,6 +2623,7 @@ Enter a task code above to open a task.
     return {
         projectIsOpening,
         projectHasOpened,
+        projectIsClosing,
         isRevisedMap:
             isCorrectionProject,
         showLockBanner:

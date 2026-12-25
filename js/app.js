@@ -1044,7 +1044,9 @@ downloaded. tutorial.js sets both of these. practise("save"), "submit" or
 */
 const appTutorial = {
     running: false,
-    practise: () => {}
+    practise: () => {},
+    // Whether the App Tutorial dealt with a button instead of the app.
+    pressed: () => false
 };
 
 
@@ -3291,6 +3293,9 @@ function applyToolPermissions() {
         Boolean(
             settings.hazards_only
         );
+
+
+    mapTools.showAllowedTools();
 }
 
 
@@ -3487,6 +3492,9 @@ function updateToolbarActiveState() {
                 "active"
             );
     }
+
+
+    mapTools.highlightTool();
 }
 
 
@@ -8312,6 +8320,14 @@ clearButton.addEventListener(
     () => {
 
         if (
+            appTutorial.pressed("clear")
+        ) {
+
+            return;
+        }
+
+
+        if (
             !confirm(
                 "Clear the entire map?"
             )
@@ -8394,6 +8410,14 @@ saveNowButton.addEventListener(
 
     () => {
 
+        if (
+            appTutorial.pressed("save")
+        ) {
+
+            return;
+        }
+
+
         closeFlyouts();
 
         saveStudentMap(
@@ -8408,6 +8432,14 @@ submitButton.addEventListener(
     "click",
 
     () => {
+
+        if (
+            appTutorial.pressed("submit")
+        ) {
+
+            return;
+        }
+
 
         closeFlyouts();
 
@@ -14455,8 +14487,23 @@ async function returnToStudentProfile() {
 
 
 backToProfileButton.addEventListener(
+
     "click",
-    returnToStudentProfile
+
+    () => {
+
+        if (
+            appTutorial.pressed("myprojects")
+        ) {
+
+            return;
+        }
+
+
+        revisedMaps.projectIsClosing();
+
+        returnToStudentProfile();
+    }
 );
 
 
@@ -23995,6 +24042,14 @@ downloadButton.addEventListener(
     "click",
 
     () => {
+
+        if (
+            appTutorial.pressed("download")
+        ) {
+
+            return;
+        }
+
 
         closeFlyouts();
 

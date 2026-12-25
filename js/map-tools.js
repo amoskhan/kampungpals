@@ -1,17 +1,13 @@
-(() => {
-    /*
-     * Kampung Pals — focused UX enhancements
-     * Loaded AFTER app.js.
-     *
-     * Adds:
-     * 1) concise Select / Add / Draw / Undo / Redo / More toolbar
-     * 2) context-sensitive edit actions
-     * 3) extend + resize for paths and roads
-     * 4) internal map copy/paste + Ctrl/Cmd+C, Ctrl/Cmd+V, Ctrl/Cmd+D
-     * 5) point-specific teacher comments stored in teacher_annotations
-     *
-     * No Supabase schema migration is required.
-     */
+/*
+The drawing toolbar and extra map tools:
+1) the Select / Add / Draw / Undo / Redo / More toolbar
+2) the toolbar for the selected Landmark, Route or Hazard
+3) extending and resizing Paths and Roads
+4) copy and paste on the map, with Ctrl/Cmd+C, V and D
+
+app.js calls the two actions returned at the end to keep the toolbars right.
+*/
+const mapTools = (() => {
 
     const ENHANCE_PREFIX = "oe-enhance";
 
@@ -2105,7 +2101,7 @@
     };
 
 
-    const syncCondensedPermissions =
+    const showAllowedTools =
         () => {
             const settings =
                 allowedTools ||
@@ -2137,32 +2133,8 @@
         };
 
 
-    const originalApplyToolPermissions =
-        applyToolPermissions;
-
-    applyToolPermissions =
-        function (...args) {
-            const result =
-                originalApplyToolPermissions(
-                    ...args
-                );
-
-            syncCondensedPermissions();
-
-            return result;
-        };
-
-
-    const originalUpdateToolbarActiveState =
-        updateToolbarActiveState;
-
-    updateToolbarActiveState =
-        function (...args) {
-            const result =
-                originalUpdateToolbarActiveState(
-                    ...args
-                );
-
+    const highlightTool =
+        () => {
 
             drawMenuButton.classList.toggle(
                 "active",
@@ -2191,27 +2163,6 @@
                 currentTool ===
                     "transform"
             );
-
-
-            return result;
-        };
-
-
-    const originalRenderAll =
-        renderAll;
-
-    renderAll =
-        function (...args) {
-            const result =
-                originalRenderAll(
-                    ...args
-                );
-
-            updateContextToolbar();
-
-            syncCondensedPermissions();
-
-            return result;
         };
 
 
@@ -2331,11 +2282,9 @@
         );
 
 
-    syncCondensedPermissions();
+    return {
+        showAllowedTools,
+        highlightTool
+    };
 
-    updateToolbarActiveState();
-
-    updateContextToolbar();
-
-    
 })();

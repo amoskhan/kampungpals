@@ -11355,6 +11355,22 @@ let pendingSignInTaskCode =
     "";
 
 
+function updateStudentLoginLabel() {
+    studentLoginButton.textContent =
+        pendingSignInTaskCode
+            ? "Continue"
+            : "Student Log In";
+}
+
+
+function updateTeacherLinkLabel() {
+    startupTeacherLink.textContent =
+        continueTeacherStep.hidden
+            ? "Teacher Log In"
+            : "Teacher Portal";
+}
+
+
 function showStartupCodeStep() {
 
     pendingSignInTaskCode =
@@ -11372,72 +11388,22 @@ function showStartupCodeStep() {
     startupDescription.textContent =
         "Type the task code from your teacher.";
 
-    studentLoginButton.textContent =
-        "Find my name";
+    updateStudentLoginLabel();
+
+    updateTeacherLinkLabel();
 
     startupError.hidden =
         true;
 }
 
 
-async function routeSignedInTaskCode(
-    code
-) {
-
-    const normalizedCode =
-        String(
-            code ||
-            ""
-        )
-            .trim()
-            .toUpperCase();
-
-
-    if (
-        !normalizedCode
-    ) {
-
-        return;
-    }
-
-
-    const liveTaskCodeInput =
-        document.getElementById(
-            "studentTaskCode"
-        );
-
-
-    if (
-        liveTaskCodeInput
-    ) {
-
-        liveTaskCodeInput.value =
-            normalizedCode;
-    }
-
-
-    if (
-        typeof window.oeOpenTaskFolderFromCode ===
-        "function"
-    ) {
-
-        await window.oeOpenTaskFolderFromCode(
-            normalizedCode
-        );
-
-        return;
-    }
-
-
-    studentTaskCode.value =
-        normalizedCode;
-
-
-    await openTaskFromCode();
-}
-
-
-async function prepareStudentLogin() {
+/*
+Known bug, kept as it was: on the first open, the Teacher link says "Teacher
+Log In" even if a Teacher is signed in on this device.
+*/
+async function prepareStudentLogin({
+    firstOpen = false
+} = {}) {
 
     showStartupCodeStep();
 
@@ -11516,6 +11482,11 @@ async function prepareStudentLogin() {
 
         startupError.hidden =
             false;
+    }
+
+
+    if (!firstOpen) {
+        updateTeacherLinkLabel();
     }
 
 
@@ -11655,7 +11626,7 @@ async function openGuestProfile(
         signInTaskCode
     ) {
 
-        await routeSignedInTaskCode(
+        await window.oeOpenTaskFolderFromCode(
             signInTaskCode
         );
 
@@ -11663,11 +11634,7 @@ async function openGuestProfile(
     }
 
 
-    document
-        .getElementById(
-            "studentTaskCode"
-        )
-        ?.focus();
+    studentTaskCode.focus();
 }
 
 
@@ -11925,6 +11892,9 @@ function renderStartupNames(
 
 async function findStudentNamesForTaskCode() {
 
+    updateTeacherLinkLabel();
+
+
     const code =
         startupTaskCode
             .value
@@ -12009,10 +11979,7 @@ async function findStudentNamesForTaskCode() {
         studentLoginButton.disabled =
             false;
 
-        studentLoginButton.textContent =
-            pendingSignInTaskCode
-                ? "Continue"
-                : "Find my name";
+        updateStudentLoginLabel();
     }
 }
 
@@ -12182,7 +12149,7 @@ async function loginStudentProfile() {
             true;
 
 
-        await routeSignedInTaskCode(
+        await window.oeOpenTaskFolderFromCode(
             signInTaskCode
         );
     }
@@ -12211,10 +12178,7 @@ async function loginStudentProfile() {
             false;
 
 
-        studentLoginButton.textContent =
-            pendingSignInTaskCode
-                ? "Continue"
-                : "Find my name";
+        updateStudentLoginLabel();
     }
 }
 
@@ -14636,47 +14600,16 @@ refreshStudentProjectsButton.addEventListener(
 );
 
 
-async function openTaskFromCode() {
-
-    if (
-        !hasCurrentLearnerIdentity()
-    ) {
-
-        return;
-    }
-
-
-    const code =
-        studentTaskCode
-            .value
-            .trim()
-            .toUpperCase();
-
+/*
+Opens a Task the student has checked the code for: their map if they have
+one, otherwise a new one. Errors are shown in studentTaskError.
+*/
+async function openTaskFromCode(
+    code
+) {
 
     studentTaskError.hidden =
         true;
-
-
-    if (!code) {
-
-        studentTaskError.textContent =
-            "Enter the task code from your teacher.";
-
-
-        studentTaskError.hidden =
-            false;
-
-
-        return;
-    }
-
-
-    openStudentTaskButton.disabled =
-        true;
-
-
-    openStudentTaskButton.textContent =
-        "Checking…";
 
 
     try {
@@ -14866,39 +14799,7 @@ async function openTaskFromCode() {
         studentTaskError.hidden =
             false;
     }
-
-    finally {
-
-        openStudentTaskButton.disabled =
-            false;
-
-
-        openStudentTaskButton.textContent =
-            "Continue";
-    }
 }
-
-
-openStudentTaskButton.addEventListener(
-    "click",
-    openTaskFromCode
-);
-
-
-studentTaskCode.addEventListener(
-
-    "keydown",
-
-    event => {
-
-        if (
-            event.key === "Enter"
-        ) {
-
-            openTaskFromCode();
-        }
-    }
-);
 
 
 async function showGroupSelection() {
@@ -15697,10 +15598,6 @@ async function returnToStudentProfile() {
 
 
     await loadStudentProjectHistory();
-
-
-    studentTaskCode.value =
-        "";
 
 
     studentTaskError.hidden =
@@ -26541,6 +26438,10 @@ window.addEventListener(
 
 async function initialise() {
 
+    updateStudentLoginLabel();
+
+    updateTeacherLinkLabel();
+
     createGrid();
 
     renderAll();
@@ -26605,7 +26506,9 @@ async function initialise() {
     }
 
 
-    await prepareStudentLogin();
+    await prepareStudentLogin({
+        firstOpen: true
+    });
 }
 
 

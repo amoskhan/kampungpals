@@ -99,6 +99,16 @@ test("the App Tutorial buttons only explain what they would do", async ({ page }
             "#downloadButton",
             "Download PNG would make an image copy.",
             "Tutorial only — no file was downloaded."
+        ],
+        [
+            "#backToProfileButton",
+            "My Projects would return to your task folder.",
+            "Tutorial only — staying on the practice map."
+        ],
+        [
+            "#clearButton",
+            "Clear Entire Map would remove everything after confirmation.",
+            "Tutorial only — your practice map was kept."
         ]
     ]) {
         await pressInMoreMenu(page, button);

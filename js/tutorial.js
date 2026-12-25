@@ -607,104 +607,53 @@
             );
         };
 
-    document.addEventListener(
-        "click",
-        event => {
+    // What each More menu button would do, and the status line under the map.
+    const practiceButtons = {
+        save: [
+            "Save Now would save your latest work.",
+            "Tutorial only — nothing was saved."
+        ],
+        submit: [
+            "Submit would hand your map in to your teacher.",
+            "Tutorial only — nothing was submitted."
+        ],
+        download: [
+            "Download PNG would make an image copy.",
+            "Tutorial only — no file was downloaded."
+        ],
+        myprojects: [
+            "My Projects would return to your task folder.",
+            "Tutorial only — staying on the practice map."
+        ],
+        clear: [
+            "Clear Entire Map would remove everything after confirmation.",
+            "Tutorial only — your practice map was kept."
+        ]
+    };
 
+    // app.js asks this first when one of these buttons is pressed.
+    appTutorial.pressed =
+        action => {
             if (!appTutorial.running) {
-                return;
+                return false;
             }
 
-            const button =
-                event.target.closest(
-                    "button"
-                );
+            const [message, status] =
+                practiceButtons[action];
 
-            if (!button) {
-                return;
-            }
+            bumpEvent(action);
+            statusBar.textContent =
+                status;
+            showToast(message);
+            closeFlyouts();
+            setTimeout(
+                checkStep,
+                10
+            );
 
-            const dummy = (
-                name,
-                message,
-                status
-            ) => {
+            return true;
+        };
 
-                event.preventDefault();
-                event.stopImmediatePropagation();
-
-                bumpEvent(name);
-
-                statusBar.textContent =
-                    status;
-
-                showToast(message);
-
-                closeFlyouts();
-
-                setTimeout(
-                    checkStep,
-                    10
-                );
-            };
-
-            if (
-                button ===
-                saveNowButton
-            ) {
-                dummy(
-                    "save",
-                    "Save Now would save your latest work.",
-                    "Tutorial only — nothing was saved."
-                );
-            }
-
-            else if (
-                button ===
-                submitButton
-            ) {
-                dummy(
-                    "submit",
-                    "Submit would hand your map in to your teacher.",
-                    "Tutorial only — nothing was submitted."
-                );
-            }
-
-            else if (
-                button ===
-                downloadButton
-            ) {
-                dummy(
-                    "download",
-                    "Download PNG would make an image copy.",
-                    "Tutorial only — no file was downloaded."
-                );
-            }
-
-            else if (
-                button ===
-                backToProfileButton
-            ) {
-                dummy(
-                    "myprojects",
-                    "My Projects would return to your task folder.",
-                    "Tutorial only — staying on the practice map."
-                );
-            }
-
-            else if (
-                button ===
-                clearButton
-            ) {
-                dummy(
-                    "clear",
-                    "Clear Entire Map would remove everything after confirmation.",
-                    "Tutorial only — your practice map was kept."
-                );
-            }
-        },
-        true
-    );
 
     referenceButton.addEventListener(
         "pointerdown",

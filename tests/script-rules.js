@@ -152,16 +152,6 @@ function listedOrder(guide) {
         .map(match => match[1]);
 }
 
-function listedOverrides(guide) {
-    return new Map(
-        [...section(guide, "Overrides").matchAll(/^\| `([^`]+)` \| ([^|]+) \|/gm)]
-            .map(([, name, scripts]) => [
-                name,
-                [...scripts.matchAll(/`([^`]+)`/g)].map(match => match[1])
-            ])
-    );
-}
-
 function orderProblems(guide, order) {
     const listed = listedOrder(guide).join(", ");
 
@@ -173,54 +163,21 @@ function orderProblems(guide, order) {
         ];
 }
 
-function overrideProblems(guide, overrides, expectedCount) {
-    const listed = listedOverrides(guide);
-    const problems = [];
-
-    for (const [name, scripts] of overrides) {
-        const found = scripts.join(", ");
-
-        if (!listed.has(name)) {
-            problems.push(
-                `CLAUDE.md: ${name} is overridden by ${found}, ` +
-                "but the Overrides table doesn't say so."
-            );
-        } else if (listed.get(name).join(", ") !== found) {
-            problems.push(
-                `CLAUDE.md: ${name} is overridden by ${found}, ` +
-                `but the Overrides table says ${listed.get(name).join(", ")}.`
-            );
-        }
-    }
-
-    for (const name of listed.keys()) {
-        if (!overrides.has(name)) {
-            problems.push(
-                `CLAUDE.md: the Overrides table lists ${name}, but nothing overrides it now.`
-            );
-        }
-    }
-
-    const count = [...overrides.values()].flat().length;
-
-    if (count !== expectedCount) {
-        problems.push(
-            `There are ${count} overrides, not ${expectedCount}. ` +
-            "If you added one, call the code directly instead. " +
-            "If you removed one, lower OVERRIDE_COUNT in tests/script-rules.test.js."
-        );
-    }
-
-    return problems;
+function overrideProblems(order, scripts) {
+    return [...findOverrides(order, scripts)].flatMap(([name, by]) =>
+        by.map(script =>
+            `${script}: this replaces ${name}, which another script declares. ` +
+            "Call the code directly instead."
+        )
+    );
 }
 
 /*
 html           index.html
 scripts        the text of each script in js/, by file name
 guide          CLAUDE.md
-overrideCount  how many overrides there should be
 */
-function scriptProblems({ html, scripts, guide, overrideCount }) {
+function scriptProblems({ html, scripts, guide }) {
     const page = html.replace(/<!--[\s\S]*?-->/g, "");
     const order = loadOrder(page);
     const found = order.filter(name => name in scripts);
@@ -231,7 +188,7 @@ function scriptProblems({ html, scripts, guide, overrideCount }) {
         ...orderProblems(guide, order),
         ...untraceableProblems(found, scripts),
         ...databaseProblems(found, scripts),
-        ...overrideProblems(guide, findOverrides(found, scripts), overrideCount)
+        ...overrideProblems(found, scripts)
     ];
 }
 

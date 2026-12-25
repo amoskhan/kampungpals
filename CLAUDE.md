@@ -1,6 +1,6 @@
 # Kampung Pals: guide for agents
 
-A live app used by Teachers and students. `js/app.js` is about 28,000 lines, and later scripts override some of its functions. Check the Overrides table before editing any function in it.
+A live app used by Teachers and students. `js/app.js` is about 26,000 lines.
 
 Use the words in [GLOSSARY.md](GLOSSARY.md). The README explains how to run the app and its tests.
 
@@ -22,7 +22,7 @@ When you change any script or stylesheet, raise the `?v=` number on **all** of t
 
 ## Script order
 
-`index.html` loads these as plain scripts that share one global scope. There is no build step. Keep the order, because later scripts use and override earlier ones. The README says what each one is for.
+`index.html` loads these as plain scripts that share one global scope. There is no build step. Keep the order, because later scripts use earlier ones as they load. The README says what each one is for.
 
 1. `project-access.js`
 2. `reference-fit.js`
@@ -30,44 +30,20 @@ When you change any script or stylesheet, raise the `?v=` number on **all** of t
 4. `map-downloads.js`
 5. `database.js`
 6. `app.js`
-7. `map-tools.js`
-8. `revised-map.js`
-9. `tutorial.js`
+7. `review.js`
+8. `map-tools.js`
+9. `revised-map.js`
+10. `tutorial.js`
 
-## Overrides
+## No overrides
 
-Each of these functions is declared in `app.js` and replaced as the scripts load. Where two are listed, the last one runs first. To change what a function does, read every version.
+A script must never replace a function that another script declares. `tests/script-rules.test.js` fails if one does. It can't see a script that catches a click before `app.js` does, or that watches a button and rewrites its label, so don't do those either.
 
-"Runs the original" says whether the version in `app.js` still runs.
-
-| Function | Replaced by | Runs the original |
-| --- | --- | --- |
-| `applyToolPermissions` | `map-tools.js` | Yes |
-| `updateToolbarActiveState` | `map-tools.js` | Yes |
-| `renderAll` | `map-tools.js` | Yes |
-| `renderAnnotations` | `map-tools.js` | **Never** |
-| `beginTeacherAnnotation` | `map-tools.js` | **Never** |
-| `moveTeacherAnnotation` | `map-tools.js` | **Never** |
-| `endTeacherAnnotation` | `map-tools.js` | **Never** |
-| `applyReviewMarkingState` | `map-tools.js` | Yes |
-| `applyStudentReviewSnapshot` | `map-tools.js`, `revised-map.js` | Yes |
-| `resetStudentReviewState` | `map-tools.js`, `revised-map.js` | Yes |
-| `showUpdatedStudentReview` | `revised-map.js` | Except on a Revised Map |
-
-`tests/script-rules.test.js` fails if this table or the script order is out of date, or if the number of overrides changes.
-
-### Hidden overrides
-
-These change what `app.js` does without replacing a function, so the test can't see them. Keep this list up to date by hand.
-
-- **Clear Ink on a Review:** `map-tools.js` puts its own button in place of the one in `index.html`, so the listener in `app.js` never runs. The new button keeps point comments.
-- **App Tutorial buttons:** while it runs, `tutorial.js` catches clicks on Save Now, hand in, download, My Projects and Clear Entire Map before `app.js` does.
-- **"Hide map markings" button:** `map-tools.js` watches its label and rewrites "teacher markings" as "map markings".
-- **Save button on a Review:** `map-tools.js` watches its label, rewrites "Save feedback + ink" as "Save review", and changes the status message after saving.
+`app.js` calls into the later scripts directly: `review.js` has ordinary functions, and `map-tools.js` and `revised-map.js` return their actions as `mapTools` and `revisedMaps`. That is why the app starts on `DOMContentLoaded`, once they have all loaded.
 
 ## Adding code
 
-To add to what a function in `app.js` does, edit it to call your code directly. The app is being taken apart one area at a time, and the number of overrides should only go down. The plan is in [docs/specs/safer-changes.md](docs/specs/safer-changes.md), and the reason is in [ADR 0003](docs/adr/0003-take-the-app-apart-gradually.md).
+To add to what a function in `app.js` does, edit it to call your code directly. The app is being taken apart one area at a time. The plan is in [docs/specs/safer-changes.md](docs/specs/safer-changes.md), and the reason is in [ADR 0003](docs/adr/0003-take-the-app-apart-gradually.md).
 
 Every Supabase call goes in `js/database.js`, as an action with a plain name that returns the data and throws the error. A test fails if any other script uses `sb`.
 

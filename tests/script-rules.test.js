@@ -4,9 +4,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { scriptProblems } = require("./script-rules.js");
 
-// Lower this when you remove an override. Never raise it.
-const OVERRIDE_COUNT = 13;
-
 const ROOT = path.join(__dirname, "..");
 const read = file => fs.readFileSync(path.join(ROOT, file), "utf8");
 
@@ -19,8 +16,7 @@ test("the real app follows the rules, and CLAUDE.md is up to date", () => {
         scriptProblems({
             html: read("index.html"),
             scripts,
-            guide: read("CLAUDE.md"),
-            overrideCount: OVERRIDE_COUNT
+            guide: read("CLAUDE.md")
         }),
         []
     );
@@ -37,20 +33,14 @@ function app(changes = {}) {
         ].join("\n"),
         scripts: {
             "main.js": "function draw() {}\nasync function save() {}\nfunction undo() {}",
-            "extra.js": "const originalDraw = draw;\ndraw =\n    function () { originalDraw(); };"
+            "extra.js": "function more() { draw(); }"
         },
         guide: [
             "## Script order",
             "1. `main.js`: the app",
             "2. `extra.js`: more tools",
-            "## Overrides",
-            "| Function | Replaced by |",
-            "| --- | --- |",
-            "| `draw` | `extra.js` |",
-            "## Something else",
-            "| `undo` | `extra.js` |"
+            "## Something else"
         ].join("\n"),
-        overrideCount: 1,
         ...changes
     };
 }
@@ -82,9 +72,7 @@ function withExtra(code) {
 }
 
 const NEW_OVERRIDE = [
-    "CLAUDE.md: save is overridden by extra.js, but the Overrides table doesn't say so.",
-    "There are 2 overrides, not 1. If you added one, call the code directly instead. " +
-        "If you removed one, lower OVERRIDE_COUNT in tests/script-rules.test.js."
+    "extra.js: this replaces save, which another script declares. Call the code directly instead."
 ];
 
 for (const [how, code] of [
@@ -116,34 +104,6 @@ test("using a function, or its name for something else, is not an override", () 
     ].join("\n");
 
     assert.deepEqual(scriptProblems(withExtra(code)), []);
-});
-
-test("a function replaced twice must be listed twice, in order", () => {
-    const changed = withExtra("draw = () => {};");
-
-    assert.match(
-        scriptProblems(changed)[0],
-        /draw is overridden by extra\.js, extra\.js, but the Overrides table says extra\.js\./
-    );
-
-    changed.guide = changed.guide.replace(
-        "| `draw` | `extra.js` |",
-        "| `draw` | `extra.js`, `extra.js` |"
-    );
-    changed.overrideCount = 2;
-
-    assert.deepEqual(scriptProblems(changed), []);
-});
-
-test("an override that is gone must leave the guide and lower the count", () => {
-    const { scripts } = app();
-    const problems = scriptProblems(app({ scripts: { ...scripts, "extra.js": "" } }));
-
-    assert.equal(
-        problems[0],
-        "CLAUDE.md: the Overrides table lists draw, but nothing overrides it now."
-    );
-    assert.match(problems[1], /^There are 0 overrides, not 1\./);
 });
 
 test("the guide's script order must match index.html", () => {
@@ -187,7 +147,7 @@ test("database.js may call Supabase, and other scripts may mention it", () => {
     assert.deepEqual(scriptProblems(app({
         html: `${html}\n<script src="js/database.js?v=1"></script>`,
         scripts: { ...scripts, "database.js": "const sb = window.supabase.createClient();" },
-        guide: guide.replace("## Overrides", "3. `database.js`\n## Overrides")
+        guide: guide.replace("## Something", "3. `database.js`\n## Something")
     })), []);
     assert.deepEqual(scriptProblems(withExtra("// sb is in database.js")), []);
 });
@@ -205,7 +165,7 @@ for (const [how, tag] of [
         }));
 
         assert.match(problems[0], /index\.html loads main\.js, extra\.js, late\.js\./);
-        assert.match(problems[1], /undo is overridden by late\.js/);
+        assert.match(problems[1], /^late\.js: this replaces undo/);
     });
 }
 

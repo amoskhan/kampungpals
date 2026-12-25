@@ -57,7 +57,7 @@ After a change, undo or redo, it tells the app, which redraws and saves. The app
 All in the browser, as a student would do it, and all passing on the old code. Each one checks the map, that undo and redo work, and what is saved.
 
 - Adding, naming and cancelling each kind: fixed Landmark, freehand Landmark, Path, Road and Hazard
-- Moving, resizing and rotating a Landmark; moving a Route, a point on it, and extending it; moving a Hazard
+- Moving, resizing and rotating a Landmark; moving and extending a Route; moving a Hazard
 - Renaming, recolouring, changing the width of a Route, copying and pasting, sending to front and back, deleting, and Clear Entire Map
 - A new change after an undo removes the redo steps
 - Only 60 undo steps are kept

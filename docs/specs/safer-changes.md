@@ -20,7 +20,7 @@ Then take the main script apart one area at a time. Each area moves into its own
 
 1. As a Teacher, I want the app to work exactly as before after each step, so that my lesson is not disrupted.
 2. As a Teacher, I want a change that breaks Reviews to be caught before it goes live, so that I don't lose feedback I have written.
-3. As a Teacher, I want red-pen ink and comments to behave as they do now, so that marking stays familiar.
+3. As a Teacher, I want written feedback and red-pen ink to behave as they do now, so that Reviewing stays familiar.
 4. As a Teacher, I want Approved and Returned to keep their current rules, so that Revised Maps are offered only when they should be.
 5. As a Teacher, I want Class, Roster and Task pages to load the same data as before, so that I can trust what I see.
 6. As a student, I want my map to keep saving while I draw, so that I never lose work because of a tidy-up.

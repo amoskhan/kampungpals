@@ -22,16 +22,16 @@ When you change any script or stylesheet, raise the `?v=` number on **all** of t
 
 ## Script order
 
-`index.html` loads these as plain scripts that share one global scope. There is no build step. Keep the order, because later scripts use and override earlier ones.
+`index.html` loads these as plain scripts that share one global scope. There is no build step. Keep the order, because later scripts use and override earlier ones. The README says what each one is for.
 
-1. `project-access.js`: what a device may do with a Project
-2. `reference-fit.js`: how a Reference Map fills the map area
-3. `follow-on.js`: rules and wording for Follow-on Tasks
-4. `map-downloads.js`: file names, sizes and formats for map downloads
-5. `app.js`: the main app
-6. `map-tools.js`: extra drawing tools and Review comments
-7. `revised-map.js`: Task folders and Revised Maps
-8. `tutorial.js`: the App Tutorial
+1. `project-access.js`
+2. `reference-fit.js`
+3. `follow-on.js`
+4. `map-downloads.js`
+5. `app.js`
+6. `map-tools.js`
+7. `revised-map.js`
+8. `tutorial.js`
 
 ## Overrides
 

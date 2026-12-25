@@ -98,7 +98,7 @@ kampungpals/
 │   ├── map-downloads.js    # file names, sizes and formats for map downloads
 │   ├── app.js              # the main app
 │   ├── map-tools.js        # extra drawing tools and Review comments
-│   ├── revised-map.js      # task folders and redoing a Marked map
+│   ├── revised-map.js      # Task folders and Revised Maps
 │   └── tutorial.js         # the App Tutorial
 ├── assets/                 # logo and images
 ├── tests/                  # logic tests, run with node --test

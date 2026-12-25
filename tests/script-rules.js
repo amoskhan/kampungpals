@@ -33,7 +33,7 @@ function loadOrder(html) {
         .map(file => file.path.slice("js/".length));
 }
 
-// Blanks out comments, keeping everything else where it was.
+// Removes comments that start a line. A comment after code on the same line stays.
 function withoutComments(code) {
     return code
         .replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, "")

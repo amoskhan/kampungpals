@@ -1,6 +1,6 @@
 # Research: blocking merges until the tests pass
 
-Checked on 2026-12-25. Nothing here has been switched on. The workflow and settings below are **untested** drafts.
+Checked on 2026-12-25. The rule on `main` had not been switched on, and its settings below are an **untested** draft.
 
 A "check" is the pass or fail mark GitHub puts on a pull request. A "ruleset" is GitHub's newer way of protecting a branch.
 
@@ -13,7 +13,7 @@ A "check" is the pass or fail mark GitHub puts on a pull request. A "ruleset" is
 5. **Order matters:** merge the workflow, see all three checks pass, then switch on the ruleset.
 6. **The rule on `main` is the only gate before the live site.** We found no Cloudflare setting that waits for GitHub's checks. The GitHub Pages workflow doesn't wait for tests either.
 7. **Cloudflare preview sites use our real Supabase project.** The address is fixed in `js/app.js`. Treat a preview like a local copy: never test on a real Class.
-8. **Still to decide:** whether a branch must be up to date with `main` before merging. We suggest yes (question 3).
+8. **Branches must be up to date with `main` before merging** (question 3). This was agreed after the research, and is in [the spec](../specs/safer-changes.md).
 
 ## 1. Ruleset or classic branch protection?
 
@@ -102,7 +102,7 @@ gh api --method POST "repos/{owner}/{repo}/rulesets" --input ruleset.json
 - **On:** the branch must contain the latest `main`. After one pull request merges, any other open one [must be updated and tested again](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging).
 - **Off:** fewer test runs, but two changes that pass separately [can break `main` once combined](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging).
 
-**Our suggestion: on.** Every merge goes straight to students, and three scripts replace each other's functions, so separate changes can clash without a merge conflict. For two people the cost is an [**Update branch**](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/keeping-your-pull-request-in-sync-with-the-base-branch) click and another test run, only when both have work open.
+**Agreed: on.** Every merge goes straight to students, and three scripts replace each other's functions, so separate changes can clash without a merge conflict. For two people the cost is an [**Update branch**](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/keeping-your-pull-request-in-sync-with-the-base-branch) click and another test run, only when both have work open.
 
 ## 4. The workflow
 
@@ -111,91 +111,21 @@ gh api --method POST "repos/{owner}/{repo}/rulesets" --input ruleset.json
 - **Outdated runs:** [`cancel-in-progress`](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) stops the old run when a new commit arrives. Only [the latest commit's checks count](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks#required-check-needs-to-succeed-against-the-latest-commit-sha).
 - **Also on push to `main`?** Not needed with question 3 on, since the same combination was just tested. It would not hold back the deploy either. The one benefit is speed: a download cache saved by a pull request [can't be used by other pull requests](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache), but one saved on `main` can.
 - **Versions:** [checkout v7](https://github.com/actions/checkout/releases/latest), [setup-node v7](https://github.com/actions/setup-node/releases/latest), [upload-artifact v7](https://github.com/actions/upload-artifact/releases/latest). Our deploy workflow still uses checkout v4. That can be updated separately.
-- **Pinning:** GitHub advises [locking actions to an exact commit](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions). The draft uses version tags, as our deploy workflow does.
+- **Pinning:** GitHub advises [locking actions to an exact commit](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions). Our workflow uses version tags, as our deploy workflow does.
 - **npm cache:** setup-node looks for the lockfile in the top folder, so ours need [`cache-dependency-path`](https://github.com/actions/setup-node#caching-global-packages-data).
 - **Cost:** standard runners are [free for public repos](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 - **Outside contributors:** a first-time contributor's run [waits for one of us to approve it](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#controlling-changes-from-forks-to-workflows-in-public-repositories).
 
-### Draft workflow (UNTESTED)
-
-```yaml
-name: Tests
-
-on:
-  pull_request:
-    branches: [main]
-
-permissions:
-  contents: read
-
-concurrency:
-  group: tests-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
-jobs:
-  logic:
-    name: Logic tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - run: node --test
-
-  browser:
-    name: Browser tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: tests/browser
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: tests/browser/package-lock.json
-      - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
-      - run: npx playwright test --workers=1 --forbid-only --reporter=list,html --trace=retain-on-failure
-      - uses: actions/upload-artifact@v7
-        if: ${{ failure() }}
-        with:
-          name: playwright-report
-          path: tests/browser/playwright-report/
-          retention-days: 7
-
-  database:
-    name: Database tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: tests/sql
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: tests/sql/package-lock.json
-      - run: npm ci
-      - run: npm test
-```
-
-The time limits are guesses. Adjust them after the first runs.
+The workflow built from this is [tests.yml](../../.github/workflows/tests.yml). Its time limits are guesses, to adjust after the first runs.
 
 ## 5. Playwright's advice
 
 We use Playwright 1.65.1.
 
 - **Install:** [`npx playwright install --with-deps chromium`](https://playwright.dev/docs/browsers#install-system-dependencies) gets Chromium and the Linux packages it needs. [`--only-shell`](https://playwright.dev/docs/browsers#chromium-headless-shell) skips the full browser, which we don't need because our tests run without a window. The installed version accepts both together (we did a dry run on Windows).
-- **Workers:** it recommends [one at a time in CI](https://playwright.dev/docs/ci#workers), for stability. Our config doesn't set this, so the draft does.
+- **Workers:** it recommends [one at a time in CI](https://playwright.dev/docs/ci#workers), for stability. Our config doesn't set this, so the workflow does.
 - **Retries:** off [by default](https://playwright.dev/docs/test-cli), and our config has 0. Playwright's [sample config](https://playwright.dev/docs/test-configuration) uses 2 in CI. We suggest staying at 0, because a retry can hide a real fault that comes and goes.
-- **Reports:** its [sample workflow](https://playwright.dev/docs/ci#github-actions) uploads the HTML report unless the run was cancelled. The draft uploads only on failure. Our config prints a list and makes no report, so the draft turns the report on.
+- **Reports:** its [sample workflow](https://playwright.dev/docs/ci#github-actions) uploads the HTML report unless the run was cancelled. Our workflow uploads only on failure. Our config prints a list and makes no report, so the workflow turns the report on.
 - **Caching browsers:** [not recommended](https://playwright.dev/docs/ci#caching-browsers). Restoring a cache takes about as long as downloading.
 
 ## 6. Cloudflare Pages
@@ -220,7 +150,7 @@ A new logic test must therefore end in `.test.js`, or it will be left out withou
 
 ## Not confirmed
 
-- The request body and workflow have not been run.
+- The request body has not been run.
 - Whether the API accepts a required check that has never run.
 - How GitHub names checks from matrix jobs.
 - Our current Cloudflare settings.

@@ -534,7 +534,6 @@
        STATE
     ========================================================= */
 
-    let active = false;
     let stepIndex = 0;
     let runtime = {};
     let pollTimer = null;
@@ -576,7 +575,7 @@
     copyButton?.addEventListener(
         "click",
         () => {
-            if (active) {
+            if (appTutorial.running) {
                 bumpEvent("copy");
             }
         },
@@ -587,82 +586,24 @@
        SAFE DUMMY ACTIONS
     ========================================================= */
 
-    const originalScheduleSave =
-        scheduleSave;
+    const practiceMessages = {
+        save:
+            "Tutorial only — nothing was saved.",
 
-    const originalSaveLocalBackup =
-        saveLocalBackup;
+        submit:
+            "Tutorial only — nothing was submitted.",
 
-    const originalSaveStudentMap =
-        saveStudentMap;
+        download:
+            "Tutorial only — no file was downloaded."
+    };
 
-    const originalSubmitToTeacher =
-        submitToTeacher;
+    appTutorial.practise =
+        action => {
 
-    const originalDownloadMapPNG =
-        downloadMapPNG;
-
-    scheduleSave =
-        (...args) =>
-            active
-                ? undefined
-                : originalScheduleSave(
-                    ...args
-                );
-
-    saveLocalBackup =
-        (...args) =>
-            active
-                ? undefined
-                : originalSaveLocalBackup(
-                    ...args
-                );
-
-    saveStudentMap =
-        async (...args) => {
-
-            if (!active) {
-                return originalSaveStudentMap(
-                    ...args
-                );
-            }
-
-            bumpEvent("save");
+            bumpEvent(action);
 
             showToast(
-                "Tutorial only — nothing was saved."
-            );
-        };
-
-    submitToTeacher =
-        async (...args) => {
-
-            if (!active) {
-                return originalSubmitToTeacher(
-                    ...args
-                );
-            }
-
-            bumpEvent("submit");
-
-            showToast(
-                "Tutorial only — nothing was submitted."
-            );
-        };
-
-    downloadMapPNG =
-        async (...args) => {
-
-            if (!active) {
-                return originalDownloadMapPNG(
-                    ...args
-                );
-            }
-
-            bumpEvent("download");
-
-            showToast(
-                "Tutorial only — no file was downloaded."
+                practiceMessages[action]
             );
         };
 
@@ -670,7 +611,7 @@
         "click",
         event => {
 
-            if (!active) {
+            if (!appTutorial.running) {
                 return;
             }
 
@@ -769,7 +710,7 @@
         "pointerdown",
         () => {
 
-            if (active) {
+            if (appTutorial.running) {
                 referenceHoldStarted =
                     performance.now();
             }
@@ -782,7 +723,7 @@
         () => {
 
             if (
-                !active ||
+                !appTutorial.running ||
                 !referenceHoldStarted
             ) {
                 return;
@@ -1490,7 +1431,7 @@
     function positionGuide() {
 
         if (
-            !active ||
+            !appTutorial.running ||
             panel.hidden ||
             showingSectionComplete ||
             showingTutorialComplete
@@ -2143,7 +2084,7 @@
     function checkStep() {
 
         if (
-            !active ||
+            !appTutorial.running ||
             showingSectionComplete ||
             showingTutorialComplete ||
             stepResolved
@@ -4076,11 +4017,11 @@
 
     function startTutorial() {
 
-        if (active) {
+        if (appTutorial.running) {
             return;
         }
 
-        active =
+        appTutorial.running =
             true;
 
         completedSteps.clear();
@@ -4340,7 +4281,7 @@
         transitionTimer =
             null;
 
-        active =
+        appTutorial.running =
             false;
 
         sessionStorage.removeItem(
@@ -4429,7 +4370,7 @@
         "click",
         () => {
 
-            if (!active) {
+            if (!appTutorial.running) {
                 return;
             }
 
@@ -4449,7 +4390,7 @@
         "pointerup",
         () => {
 
-            if (active) {
+            if (appTutorial.running) {
                 setTimeout(
                     checkStep,
                     25

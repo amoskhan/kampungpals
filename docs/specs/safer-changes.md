@@ -1,6 +1,6 @@
 # Spec: Safer changes to the app
 
-Status: agreed, step 1 (safety net) built · No database changes · Tracked in [issue #45](https://github.com/amoskhan/kampungpals/issues/45)
+Status: agreed, steps 1 (safety net) and 2 (App Tutorial) built · No database changes · Tracked in [issue #45](https://github.com/amoskhan/kampungpals/issues/45)
 
 ## Problem Statement
 

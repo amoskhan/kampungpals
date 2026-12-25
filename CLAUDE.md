@@ -60,11 +60,6 @@ Each of these functions is declared in `app.js` and replaced as the scripts load
 | `renderStudentProjectHistory` | `revised-map.js` | Only when a Task folder with maps is open |
 | `applyStudentEditLockUI` | `revised-map.js` | Yes |
 | `showUpdatedStudentReview` | `revised-map.js` | Except on a Revised Map |
-| `scheduleSave` | `tutorial.js` | Except in the App Tutorial |
-| `saveLocalBackup` | `tutorial.js` | Except in the App Tutorial |
-| `saveStudentMap` | `tutorial.js` | Except in the App Tutorial |
-| `submitToTeacher` | `tutorial.js` | Except in the App Tutorial |
-| `downloadMapPNG` | `tutorial.js` | Except in the App Tutorial |
 
 `tests/script-rules.test.js` fails if this table or the script order is out of date, or if the number of overrides changes.
 

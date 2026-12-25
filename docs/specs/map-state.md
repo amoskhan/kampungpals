@@ -1,14 +1,14 @@
 # Spec: the map file (Landmarks, Routes, Hazards and undo)
 
-Status: proposed, waiting for approval · No database changes · Step 5 of [Safer changes](safer-changes.md) · Tracked in [issue #58](https://github.com/amoskhan/kampungpals/issues/58)
+Status: approved and built · No database changes · Step 5 of [Safer changes](safer-changes.md) · Tracked in [issue #58](https://github.com/amoskhan/kampungpals/issues/58)
 
 ## Problem
 
-The Landmarks, Routes and Hazards on the open map, and the undo steps, are shared variables. The main script, the map tools and the App Tutorial all change them directly. Each place must remember to note the map as it was, change it, record an undo step, save and redraw. Forgetting one of these breaks undo or saving without any error.
+This describes the app before the change. The Landmarks, Routes and Hazards on the open map, and the undo steps, were shared variables. The main script, the map tools and the App Tutorial all changed them directly. Each place had to remember to note the map as it was, change it, record an undo step, save and redraw. Forgetting one of these broke undo or saving without any error.
 
-It has already happened once: choosing a colour from the swatches saves the colour but records no undo step, so it can't be undone.
+It had already happened once: choosing a colour from the swatches saved the colour but recorded no undo step, so it couldn't be undone.
 
-No test covers undo or redo today. Tests cover some drawing and saving, but not most ways of changing a map.
+No test covered undo or redo. Tests covered some drawing and saving, but not most ways of changing a map.
 
 ## Solution
 
@@ -45,12 +45,13 @@ After a change, undo or redo, it tells the app, which redraws and saves. The app
 - **App Tutorial:** uses the same file for its practice map, through the same requests. Saving stays off while it runs.
 - **Teachers:** opening a map to mark, "Hand in for them" and "Download all" open and read maps the same way.
 
-## Decisions to approve
+## Decisions
 
 1. **The file doesn't check who may draw.** That stays in one place, in the main script, where it is already tested.
-2. **Undo keeps whole copies of the map, as now.** Recording only the differences would save memory, but there is no sign that it is needed and it is easier to get wrong.
+2. **Each undo step is a whole map, as now.** Recording only the differences would save memory, but there is no sign that it is needed and it is easier to get wrong.
 3. **The saved format keeps its names**, such as `shapes` for Landmarks. Renaming them would mean converting students' saved maps.
-4. **The swatch colour bug is fixed first, in its own pull request**, so that moving the code changes nothing.
+4. **The lists and the items in them are frozen**, so other code can't change them by mistake. A test also looks for scripts that try to.
+5. **The swatch colour bug is fixed first, in its own pull request**, so that moving the code changes nothing.
 
 ## Tests needed before any code moves
 
@@ -68,7 +69,7 @@ All in the browser, as a student would do it, and all passing on the old code. E
 
 ## Build tickets
 
-Each is one pull request, in this order.
+The steps, in order. To finish in one go, step 1 went in with the other small bug fixes, and steps 2 to 5 in one pull request.
 
 1. **Undo for colour swatches.** Choosing a swatch can be undone. Comes with its own test.
 2. **Tests for drawing and undo.** The list above. No app code changes.
@@ -76,7 +77,7 @@ Each is one pull request, in this order.
 4. **Every change goes through the map file.** Drawing, moving, editing, copying and deleting in the main script and the map tools. Blocked by 3.
 5. **The App Tutorial uses the map file too.** After this, a test fails if any other script changes the lists directly. Blocked by 4.
 
-When ticket 5 is merged, the "Finished means" list in [Safer changes](safer-changes.md) is complete and issue #45 can close.
+With this, the "Finished means" list in [Safer changes](safer-changes.md) is complete.
 
 ## Out of scope
 

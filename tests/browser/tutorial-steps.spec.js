@@ -190,3 +190,15 @@ test("skipped sections fill in what later steps need", async ({ page }) => {
     await expect(page.locator(".map-shape")).toHaveCount(1);
     expect(errors).toEqual([]);
 });
+
+test("starts with an empty map, even after another map was open", async ({ page }) => {
+    await page.setViewportSize({ width: 1500, height: 1100 });
+    await openApp(page, () => {});
+    await page.evaluate(() => loadMapData({
+        shapes: [{ id: 1, type: "rectangle", x: 300, y: 300, width: 120, height: 80, rotation: 0, fill: "#ffffff", name: "Old Hall" }]
+    }));
+    await page.click("#oe-tutorial-entry");
+    await expect(page.locator("#taskTitle")).toHaveText("App Tutorial Practice Map");
+    await expect(page.locator(".map-shape")).toHaveCount(0);
+    await expect(legend(page)).not.toContainText("Old Hall");
+});

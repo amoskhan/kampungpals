@@ -158,6 +158,12 @@ test.describe("changing a Landmark's colour", () => {
             await page.locator("#colourSwatches [data-colour]").nth(2).click();
             await page.locator("#colourSwatches [data-colour]").nth(4).click();
         }, { steps: 2 });
+        const [first, second] = await page.locator("#colourSwatches [data-colour]").evaluateAll(
+            buttons => [buttons[2], buttons[4]].map(button => button.dataset.colour.toLowerCase()));
+        const fill = async () => (await map(page)).shapes[0].fill.toLowerCase();
+        expect(await fill()).toBe(second);
+        await undoButton(page).click();
+        expect(await fill()).toBe(first);
     });
 });
 
@@ -212,6 +218,9 @@ for (const tool of ["rectangle", "square", "circle", "oval", "freehand", "path",
                 await page.click(form.save);
                 await expect(page.locator(form.modal)).toBeVisible();
                 await page.fill(form.box, " New place ");
+                if (list === "shapes") {
+                    await page.selectOption("#objectCategorySelect", "Other");
+                }
                 await page.click(form.save);
                 await expect(page.locator(form.modal)).toBeHidden();
             });
@@ -219,6 +228,9 @@ for (const tool of ["rectangle", "square", "circle", "oval", "freehand", "path",
             const added = after[list].at(-1);
             expect(added).toMatchObject({ id: MAP[list].length + 1, name: "New place" });
             expect(added.kind || added.type || "hazard").toBe(tool);
+            if (list === "shapes") {
+                expect(added.meaning).toBe("Other");
+            }
             expect(errors).toEqual([]);
         });
 
@@ -500,6 +512,19 @@ test.describe("a Route", () => {
         });
     }
 
+    test("goes back to the Select tool when extending is undone", async ({ page }) => {
+        await open(page);
+        await click(page, ...WALK);
+        await page.click("#oe-enhance-extend-route");
+        await drag(page, [250, 100], [400, 150]);
+        await undoButton(page).click();
+        await expect(page.locator("#selectTool")).toHaveClass(/active/);
+        await drag(page, HALL, [430, 370]);
+        const after = await map(page);
+        expect(after.routes).toEqual(MAP.routes);
+        expect(after.shapes[0].x).toBeCloseTo(400, 0);
+    });
+
     test("is left alone when extending is cancelled", async ({ page }) => {
         await open(page);
         await click(page, ...WALK);
@@ -531,6 +556,17 @@ test.describe("copying and pasting", () => {
             expect((copy.points?.[0] || copy).x).toBe((original.points?.[0] || original).x + 35);
         });
     }
+
+    test("goes back to the Select tool", async ({ page }) => {
+        await open(page);
+        await click(page, ...HALL);
+        await page.click("#transformTool");
+        await expect(page.locator(".rotate-handle")).toHaveCount(1);
+        await page.keyboard.press("Control+c");
+        await page.keyboard.press("Control+v");
+        await expect(page.locator("#selectTool")).toHaveClass(/active/);
+        await expect(page.locator(".rotate-handle")).toHaveCount(0);
+    });
 
     test("twice puts the second copy further away", async ({ page }) => {
         await open(page);
@@ -659,6 +695,20 @@ test.describe("undo and redo", () => {
         }
         await expect(undoButton(page)).toBeDisabled();
         expect(await at(page)).toBe(710);
+    });
+
+    test("undo in the middle of a drag ends the drag", async ({ page }) => {
+        await open(page);
+        await drag(page, WALK, [200, 130]);
+        const at = await spot(page, ...HALL);
+        await page.mouse.move(at.x, at.y);
+        await page.mouse.down();
+        await page.mouse.move(at.x + 60, at.y + 40, { steps: 5 });
+        await undoButton(page).evaluate(button => button.click());
+        await page.mouse.move(at.x + 120, at.y + 80, { steps: 5 });
+        await page.mouse.up();
+        expect(await map(page)).toEqual({ shapes: MAP.shapes, routes: MAP.routes, hazards: MAP.hazards });
+        await expect(undoButton(page)).toBeDisabled();
     });
 
     test("undo puts back what was selected and the tool in use", async ({ page }) => {

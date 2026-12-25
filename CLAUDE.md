@@ -28,13 +28,14 @@ When you change any script or stylesheet, raise the `?v=` number on **all** of t
 2. `reference-fit.js`
 3. `follow-on.js`
 4. `map-downloads.js`
-5. `database.js`
-6. `map-state.js`
-7. `app.js`
-8. `review.js`
-9. `map-tools.js`
-10. `revised-map.js`
-11. `tutorial.js`
+5. `class-records.js`
+6. `database.js`
+7. `map-state.js`
+8. `app.js`
+9. `review.js`
+10. `map-tools.js`
+11. `revised-map.js`
+12. `tutorial.js`
 
 ## No overrides
 

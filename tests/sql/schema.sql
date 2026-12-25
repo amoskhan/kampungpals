@@ -16,6 +16,21 @@ $$;
 create role anon;
 create role authenticated;
 
+create table public.classes (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null,
+  class_name text not null,
+  active boolean not null default true,
+  constraint classes_teacher_id_class_name_key unique (teacher_id, class_name)
+);
+
+-- As found in the live database in December 2026.
+create unique index classes_shared_active_name_unique
+  on public.classes (lower(trim(class_name)))
+  where active = true;
+
+grant select, insert, update, delete on public.classes to authenticated;
+
 create table public.students (
   id uuid primary key default gen_random_uuid(),
   class_id uuid not null,

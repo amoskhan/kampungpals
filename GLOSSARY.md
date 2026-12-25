@@ -27,12 +27,16 @@ The short code students enter to open a Task.
 _Avoid_: Join code, PIN
 
 **Class**:
-A named group of students, such as TG1, with one or more Teachers. The Teacher who creates a Class is its first Teacher. Students never browse Classes: they enter a Task Code, then choose their own name from the Rosters of the Classes that Task is set for, without a password.
+A named group of students, such as TG1, with one or more Teachers. The Teacher who creates a Class is its first Teacher, and cannot have two active Classes with the same name; different Teachers can. Students never browse Classes: they enter a Task Code, then choose their own name from the Rosters of the Classes that Task is set for, without a password.
 _Avoid_: Form, section
 
 **Archived**:
-A Class retired from use, for example at the end of the year. It disappears from Teachers' lists and from sign-in, but its students' Projects are kept. Deleting a Class, by contrast, removes it together with its Roster and all its Projects.
+A Class retired from use, for example at the end of the year, and kept with its school year, such as TG1 (2026). It disappears from sign-in and can only be read, but its students' Projects are kept, and a Teacher can restore it. Its name can then be used for a new, empty Class. Deleting a Class, by contrast, removes it together with its Roster and all its Projects.
 _Avoid_: Closed, inactive, hidden
+
+**Year-end Summary**:
+A spreadsheet a Teacher downloads for one Class, for their own records. It lists each student's Projects for every Task, with their state and written feedback. Guests are not in it.
+_Avoid_: Report, report card, export
 
 **Roster**:
 The list of students belonging to a Class, each identified by register number and first name only.

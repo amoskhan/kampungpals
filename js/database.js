@@ -243,21 +243,19 @@ const database = (() => {
         ) || [];
     }
 
-    // The Teacher's archived Class with this name, or null.
-    async function findArchivedClass(teacherId, name) {
+    // The Teacher's archived Classes, in no particular order.
+    async function loadArchivedClasses() {
         return dataFrom(
             await sb
                 .from("classes")
                 .select("*")
-                .eq("teacher_id", teacherId)
-                .eq("class_name", name)
                 .eq("active", false)
-                .maybeSingle()
-        );
+        ) || [];
     }
 
-    // Throws an error with code 23505 if the Teacher has used the name before,
-    // even for an archived Class. So does renameClass.
+    // Throws an error with code 23505 if the Teacher has an active Class with
+    // this name. So do renameClass and restoreClass, for the Teacher who
+    // created the Class.
     async function createClass(teacherId, name) {
         return dataFrom(
             await sb
@@ -283,17 +281,24 @@ const database = (() => {
         );
     }
 
-    async function setClassActive(classId, active) {
+    async function archiveClass(classId, schoolYear) {
         dataFrom(
             await sb
                 .from("classes")
-                .update({ active })
+                .update({ active: false, school_year: schoolYear })
                 .eq("id", classId)
         );
     }
 
-    const archiveClass = classId => setClassActive(classId, false);
-    const restoreClass = classId => setClassActive(classId, true);
+    // The school year is asked for again when the Class is next archived.
+    async function restoreClass(classId) {
+        dataFrom(
+            await sb
+                .from("classes")
+                .update({ active: true, school_year: null })
+                .eq("id", classId)
+        );
+    }
 
     // Returns false if nothing was deleted, such as when the Teacher no longer
     // has access to the Class.
@@ -905,6 +910,106 @@ const database = (() => {
         return members.map(member => member.submission_id);
     }
 
+    /*
+    Everything the year-end summary of a Class needs. Supabase returns at most
+    1,000 rows at a time without saying there are more, so the long lists are
+    read in pages, and long lists of ids are asked for in parts.
+    */
+    async function loadClassRecord(classId) {
+        const PAGE = 1000;
+        const PART = 100;
+
+        async function everyRow(query) {
+            const rows = [];
+
+            for (;;) {
+                const page = dataFrom(
+                    await query().range(rows.length, rows.length + PAGE - 1)
+                ) || [];
+
+                rows.push(...page);
+
+                if (page.length < PAGE) {
+                    return rows;
+                }
+            }
+        }
+
+        async function inParts(ids, query) {
+            const rows = [];
+
+            for (let start = 0; start < ids.length; start += PART) {
+                const part = ids.slice(start, start + PART);
+
+                rows.push(...await everyRow(() => query(part)));
+            }
+
+            return rows;
+        }
+
+        const projectRows = () =>
+            sb
+                .from("submissions")
+                .select(
+                    "id,task_id,group_name,status,submitted_at," +
+                    "submission_number,primary_student_id"
+                )
+                .order("id");
+
+        const [students, tasks, links, ownProjects] = await Promise.all([
+            loadEveryStudent(classId),
+            loadTasks(),
+            everyRow(() =>
+                sb
+                    .from("task_classes")
+                    .select("task_id")
+                    .eq("class_id", classId)
+                    .order("task_id")
+            ),
+            everyRow(() => projectRows().eq("class_id", classId))
+        ]);
+
+        const members = await inParts(
+            students.map(student => student.id),
+            ids =>
+                sb
+                    .from("submission_members")
+                    .select("submission_id,student_id")
+                    .in("student_id", ids)
+                    .order("submission_id")
+                    .order("student_id")
+        );
+
+        // Projects a student is in that aren't recorded under this Class.
+        const known = new Set(ownProjects.map(project => project.id));
+        const others = [...new Set(members.map(member => member.submission_id))]
+            .filter(id => !known.has(id));
+
+        const projects = [
+            ...ownProjects,
+            ...await inParts(others, ids => projectRows().in("id", ids))
+        ];
+
+        const reviews = await inParts(
+            projects.map(project => project.id),
+            ids =>
+                sb
+                    .from("submission_reviews")
+                    .select("submission_id,verdict,teacher_feedback,updated_at")
+                    .in("submission_id", ids)
+                    .order("submission_id")
+        );
+
+        return {
+            students,
+            tasks: tasks.reverse(),
+            taskIds: links.map(link => link.task_id),
+            projects,
+            members,
+            reviews
+        };
+    }
+
     // The database deletes their Reviews and members with them.
     async function deleteProjects(projectIds) {
         dataFrom(
@@ -1069,7 +1174,7 @@ const database = (() => {
         loadGuest,
         createGuest,
         loadClasses,
-        findArchivedClass,
+        loadArchivedClasses,
         createClass,
         renameClass,
         archiveClass,
@@ -1132,6 +1237,7 @@ const database = (() => {
         handInDrafts,
         findProjectIdsByClass,
         findProjectIdsByStudents,
+        loadClassRecord,
         deleteProjects,
         deleteProject,
         deleteTaskProjects,

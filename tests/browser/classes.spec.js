@@ -15,14 +15,16 @@ function setUp(arg) {
     fake.tables.classes = [
         { id: "class-2", teacher_id: "teacher-1", class_name: "TG2", active: true },
         { id: "class-1", teacher_id: "teacher-1", class_name: "TG1", active: true },
-        { id: "class-old", teacher_id: "teacher-1", class_name: "OLD", active: false }
+        { id: "class-old", teacher_id: "teacher-1", class_name: "OLD", active: false, school_year: 2025 }
     ];
     fake.tables.students = [
         { id: "abe", student_name: "Abe", class_id: "class-1", register_no: null, active: true },
         { id: "bea", student_name: "Bea", class_id: "class-1", register_no: 2, active: true },
         { id: "ali", student_name: "Ali", class_id: "class-1", register_no: 1, active: true },
         { id: "cam", student_name: "Cam", class_id: "class-1", register_no: 3, active: false },
-        { id: "dan", student_name: "Dan", class_id: "class-2", register_no: 1, active: true }
+        { id: "dan", student_name: "Dan", class_id: "class-2", register_no: 1, active: true },
+        { id: "eli", student_name: "Eli", class_id: "class-old", register_no: 1, active: true },
+        { id: "fay", student_name: "Fay", class_id: "class-old", register_no: 2, active: false }
     ];
     fake.tables.submissions = [
         { id: "map-ali", class_id: "class-1" },
@@ -52,13 +54,21 @@ function setUp(arg) {
     // Stands in for the spreadsheet reader: one name on each line.
     window.XLSX = {
         read: buffer => ({ SheetNames: ["names"], Sheets: { names: new TextDecoder().decode(buffer) } }),
-        utils: { sheet_to_json: text => text.trim().split("\n").map(line => [line]) }
+        utils: {
+            sheet_to_json: text => text.trim().split("\n").map(line => [line]),
+            aoa_to_sheet: rows => ({ rows }),
+            book_new: () => ({}),
+            book_append_sheet: (book, sheet) => { book.rows = sheet.rows; }
+        },
+        // The "file" is the rows as JSON, so a test can read them.
+        write: book => JSON.stringify(book.rows)
     };
 }
 
 const BROKEN = { message: "The database is down" };
 
 const classList = page => page.locator("#teacherClassesList .teacher-task-item");
+const archivedList = page => page.locator("#archivedClassesList .teacher-task-item");
 const roster = page => page.locator("#classRosterList .class-roster-row");
 const said = page => page.evaluate(() => window.said);
 const rows = (page, table) => page.evaluate(name => window.fakeSupabase.tables[name], table);
@@ -171,7 +181,7 @@ test.describe("a Class", () => {
     });
 
     for (const [error, message] of [
-        [{ code: "23505", message: "duplicate key" }, "A class with this name already exists."],
+        [{ code: "23505", message: "duplicate key" }, "You already have a Class called TG2. Choose a different name. Other Teachers' Classes don't affect this."],
         [BROKEN, BROKEN.message]
     ]) {
         test(`keeps its name when renaming fails: ${message}`, async ({ page }) => {
@@ -185,20 +195,46 @@ test.describe("a Class", () => {
         });
     }
 
-    test("can be archived, keeping its students", async ({ page }) => {
+    test("says whose name it is when a shared Class can't be renamed", async ({ page }) => {
         await openWithClass(page);
+        await page.evaluate(() => { selectedTeacherClass.teacher_id = "teacher-2"; });
+        await fail(page, { classes: { update: { code: "23505", message: "duplicate key" } } });
+        await page.fill("#teacherClassName", "TG2");
+        await page.click("#saveClassNameButton");
+
+        await expect.poll(() => said(page))
+            .toEqual(["The Teacher who created this Class already has another one called TG2. Choose a different name."]);
+    });
+
+    test("can be archived with its school year, keeping its students", async ({ page }) => {
+        await openWithClass(page);
+        await reply(page, { typed: " 2026 " });
         await page.click("#archiveClassButton");
 
         await expect(classList(page)).toHaveText([/TG2/]);
+        await expect(archivedList(page)).toHaveText(["TG1 (2026)", "OLD (2025)"]);
         await expect(page.locator("#classEditor")).toBeHidden();
-        expect(await row(page, "classes", "class-1")).toMatchObject({ active: false });
+        expect(await row(page, "classes", "class-1")).toMatchObject({ active: false, school_year: 2026 });
         expect(await row(page, "classes", "class-2")).toMatchObject({ active: true });
-        expect(await rows(page, "students")).toHaveLength(5);
+        expect(await rows(page, "students")).toHaveLength(7);
     });
+
+    for (const [typed, why] of [[null, "the Teacher cancels"], ["last year", "that isn't a year"], ["", "no year is given"]]) {
+        test(`isn't archived if ${why}`, async ({ page }) => {
+            await openWithClass(page);
+            await reply(page, { typed });
+            await page.click("#archiveClassButton");
+
+            await expect.poll(async () => (await said(page)).length).toBe(typed === null ? 1 : 2);
+            await expect(page.locator("#classEditor")).toBeVisible();
+            expect(await row(page, "classes", "class-1")).toMatchObject({ active: true });
+        });
+    }
 
     test("stays open when archiving fails", async ({ page }) => {
         await openWithClass(page);
         await fail(page, { classes: { update: BROKEN } });
+        await reply(page, { typed: "2026" });
         await page.click("#archiveClassButton");
 
         await expect.poll(() => said(page)).toContain(BROKEN.message);
@@ -206,54 +242,235 @@ test.describe("a Class", () => {
     });
 });
 
-test.describe("creating a Class whose name is taken", () => {
-    const TAKEN = { classes: { insert: { code: "23505", message: "duplicate key" } } };
+test("creating a Class whose name is taken says the clash is with your own", async ({ page }) => {
+    await open(page, { errors: { classes: { insert: { code: "23505", message: "duplicate key" } } } });
+    await reply(page, { typed: "TG1" });
+    await page.click("#createClassButton");
 
-    async function create(page, name) {
-        await reply(page, { typed: name });
-        await page.click("#createClassButton");
+    await expect.poll(() => said(page))
+        .toContain("You already have a Class called TG1. Choose a different name. Other Teachers' Classes don't affect this.");
+    await expect(classList(page)).toHaveCount(2);
+});
+
+test("a new school year: archive TG1, then create a new, empty TG1", async ({ page }) => {
+    const errors = await openWithClass(page);
+    await reply(page, { typed: "2026" });
+    await page.click("#archiveClassButton");
+    await expect(archivedList(page)).toHaveCount(2);
+
+    await reply(page, { typed: "TG1" });
+    await page.click("#createClassButton");
+
+    await expect(page.locator("#teacherClassHeading")).toHaveText("TG1");
+    await expect(page.locator("#teacherClassCount")).toHaveText("0 students");
+    await expect(classList(page)).toHaveText([/TG1\s+0\s+students/, /TG2/]);
+
+    // Last year's Class is as it was.
+    await archivedList(page).filter({ hasText: "TG1 (2026)" }).click();
+    await expect(archivedRoster(page)).toHaveText([/1\s*Ali/, /2\s*Bea/, /3\s*Abe/]);
+    expect(errors).toEqual([]);
+});
+
+const archivedRoster = page => page.locator("#archivedClassRoster .class-roster-row");
+
+test.describe("an archived Class", () => {
+    async function openOld(page, arg) {
+        const errors = await open(page, arg);
+        await archivedList(page).filter({ hasText: "OLD (2025)" }).click();
+        await expect(page.locator("#archivedClassHeading")).toHaveText("OLD (2025)");
+        return errors;
     }
 
-    test("restores it if it was archived", async ({ page }) => {
-        await open(page, { errors: TAKEN });
-        await create(page, "OLD");
+    test("opens with its Roster, and nothing that can change it", async ({ page }) => {
+        await open(page);
+        await openClass(page);
+        await archivedList(page).click();
 
-        await expect(page.locator("#teacherClassHeading")).toHaveText("OLD");
-        expect(await said(page)).toContain("OLD was archived earlier. Restore it with its students and projects?");
-        expect(await row(page, "classes", "class-old")).toMatchObject({ active: true });
+        await expect(archivedRoster(page)).toHaveText([/1\s*Eli/]);
+        await expect(page.locator("#archivedClassCount")).toHaveText("1 student");
+        await expect(page.locator("#classEditor")).toBeHidden();
+        await expect(page.locator("#archivedClassViewer").locator("input, .roster-remove")).toHaveCount(0);
+        await expect(page.locator("#archivedClassViewer").getByRole("button"))
+            .toHaveText(["Download summary", "Restore Class"]);
+        await expect(page.locator("#teacherClassesList .active")).toHaveCount(0);
+
+        await openClass(page);
+        await expect(page.locator("#archivedClassViewer")).toBeHidden();
+        await expect(page.locator("#archivedClassesList .active")).toHaveCount(0);
     });
 
-    test("leaves it archived if the Teacher cancels", async ({ page }) => {
-        await open(page, { errors: TAKEN });
-        await reply(page, { answer: false });
-        await create(page, "OLD");
+    test("without a school year shows just its name", async ({ page }) => {
+        await open(page);
+        await page.evaluate(async () => {
+            delete window.fakeSupabase.tables.classes.find(item => item.id === "class-old").school_year;
+            await loadTeacherClasses();
+        });
 
-        await expect.poll(async () => (await said(page)).length).toBe(2);
+        await expect(archivedList(page)).toHaveText(["OLD"]);
+    });
+
+    test("isn't listed when there are none", async ({ page }) => {
+        await open(page);
+        await page.evaluate(async () => {
+            window.fakeSupabase.tables.classes.pop();
+            await loadTeacherClasses();
+        });
+
+        await expect(page.locator("#archivedClasses")).toBeHidden();
+    });
+
+    test("can be restored", async ({ page }) => {
+        const errors = await openOld(page);
+        await page.click("#restoreClassButton");
+
+        await expect(page.locator("#teacherClassHeading")).toHaveText("OLD");
+        await expect(page.locator("#archivedClassViewer")).toBeHidden();
+        await expect(page.locator("#archivedClasses")).toBeHidden();
+        await expect(classList(page)).toHaveCount(3);
+        expect(await row(page, "classes", "class-old")).toMatchObject({ active: true, school_year: null });
+        expect(errors).toEqual([]);
+    });
+
+    test("stays archived if the Teacher cancels", async ({ page }) => {
+        await openOld(page);
+        await reply(page, { answer: false });
+        await page.click("#restoreClassButton");
+
+        await expect.poll(async () => (await said(page)).length).toBe(1);
         expect(await row(page, "classes", "class-old")).toMatchObject({ active: false });
     });
 
-    test("says so if it isn't archived", async ({ page }) => {
-        await open(page, { errors: TAKEN });
-        await create(page, "TG1");
+    for (const [error, message] of [
+        [{ code: "23505", message: "duplicate key" }, "You already have an active Class called OLD. Rename or archive that one first, then restore this one."],
+        [BROKEN, BROKEN.message]
+    ]) {
+        test(`stays archived if restoring fails: ${message}`, async ({ page }) => {
+            await openOld(page);
+            await fail(page, { classes: { update: error } });
+            await page.click("#restoreClassButton");
 
-        await expect.poll(() => said(page)).toContain("A class with this name already exists.");
+            await expect.poll(() => said(page)).toContain(message);
+            await expect(page.locator("#archivedClassViewer")).toBeVisible();
+            await expect(page.locator("#restoreClassButton")).toBeEnabled();
+        });
+    }
+});
+
+test.describe("the year-end summary", () => {
+    async function withWork(page, open) {
+        await page.evaluate(() => {
+            Object.assign(window.fakeSupabase.tables, {
+                tasks: [
+                    { id: "task-2", title: "Hazards", created_at: "2026-05-01" },
+                    { id: "task-1", title: "School map", created_at: "2026-03-01" },
+                    { id: "task-9", title: "Another Class's Task", created_at: "2026-02-01" }
+                ],
+                task_classes: [
+                    { task_id: "task-1", class_id: "class-1" },
+                    { task_id: "task-2", class_id: "class-1" },
+                    { task_id: "task-1", class_id: "class-old" }
+                ],
+                submissions: [
+                    { id: "map-1", task_id: "task-1", class_id: "class-1", group_name: "Ali, Bea", status: "submitted", submitted_at: "2026-03-04T04:00:00Z", submission_number: 1 }
+                ],
+                submission_members: [
+                    { submission_id: "map-1", student_id: "ali" },
+                    { submission_id: "map-1", student_id: "bea" }
+                ],
+                submission_reviews: [
+                    { submission_id: "map-1", verdict: "approved", teacher_feedback: "Well done", updated_at: "2026-03-05T04:00:00Z" }
+                ]
+            });
+        });
+        await open();
+    }
+
+    async function download(page, button) {
+        const [file] = await Promise.all([page.waitForEvent("download"), page.click(button)]);
+        const [headings, ...rows] = JSON.parse(require("node:fs").readFileSync(await file.path(), "utf8"));
+        return { name: file.suggestedFilename(), headings, rows };
+    }
+
+    test("lists every student, Task and map", async ({ page }) => {
+        const errors = await openWithClass(page);
+        await withWork(page, async () => {});
+        const { name, headings, rows } = await download(page, "#downloadClassSummaryButton");
+
+        expect(name).toBe("TG1 summary.xlsx");
+        expect(headings).toHaveLength(9);
+        expect(rows).toHaveLength(6);
+        expect(rows[0]).toEqual([1, "Ali", "School map", "Ali, Bea", "Original", "Approved", "2026-03-04", "2026-03-05", "Well done"]);
+        expect(rows[1]).toEqual([1, "Ali", "Hazards", "", "", "No map", "", "", ""]);
+        await expect(page.locator("#downloadClassSummaryButton")).toHaveText("Download summary");
+        await expect(page.locator("#downloadClassSummaryButton")).toBeEnabled();
+        expect(errors).toEqual([]);
     });
 
-    test("says so if the app can't check for an archived one", async ({ page }) => {
+    test("works for an archived Class, with its year in the file name", async ({ page }) => {
         await open(page);
-        await fail(page, { classes: { ...TAKEN.classes, select: BROKEN } });
-        await create(page, "OLD");
+        await withWork(page, () => archivedList(page).click());
+        const { name, rows } = await download(page, "#downloadArchivedSummaryButton");
 
-        await expect.poll(() => said(page)).toContain("A class with this name already exists.");
+        expect(name).toBe("OLD (2025) summary.xlsx");
+        expect(rows).toEqual([[1, "Eli", "School map", "", "", "No map", "", "", ""]]);
     });
 
-    test("says why if it can't be restored", async ({ page }) => {
-        await open(page);
-        await fail(page, { classes: { ...TAKEN.classes, update: BROKEN } });
-        await create(page, "OLD");
+    test("downloads nothing if some of it can't be loaded", async ({ page }) => {
+        await openWithClass(page);
+        await withWork(page, async () => {});
+        await page.evaluate(() => {
+            window.fakeSupabase.errors.submission_reviews = { message: "The database is down" };
+            window.saved = 0;
+            saveFile = () => { window.saved += 1; };
+        });
+        await page.click("#downloadClassSummaryButton");
 
-        await expect.poll(() => said(page)).toContain(BROKEN.message);
-        await expect(classList(page)).toHaveCount(2);
+        await expect.poll(() => said(page))
+            .toEqual(["The summary could not be made, so nothing was downloaded. The database is down"]);
+        expect(await page.evaluate(() => window.saved)).toBe(0);
+        await expect(page.locator("#downloadClassSummaryButton")).toBeEnabled();
+    });
+
+    test("says so when the Class has no Tasks", async ({ page }) => {
+        await openWithClass(page);
+        await page.click("#downloadClassSummaryButton");
+
+        await expect.poll(() => said(page))
+            .toEqual(["TG1 has no students with Tasks yet, so there is nothing to put in a summary."]);
+    });
+
+    // Supabase stops at 1,000 rows without saying so.
+    test("reads every page of a long list, and asks for ids in parts", async ({ page }) => {
+        await open(page);
+        const result = await page.evaluate(async () => {
+            const parts = [];
+            const real = sb.from;
+            const maps = Array.from({ length: 1250 }, (_, i) => ({ id: `map-${i}` }));
+            sb.from = table => {
+                let rows = table === "submissions" ? maps : [];
+                const query = {
+                    range: async (from, to) => ({ data: rows.slice(from, to + 1), error: null }),
+                    in: (_, ids) => {
+                        if (table === "submission_reviews") {
+                            parts.push(ids.length);
+                            rows = ids.map(id => ({ submission_id: id }));
+                        }
+                        return query;
+                    },
+                    then: resolve => resolve({ data: rows, error: null })
+                };
+                query.select = query.eq = query.order = () => query;
+                return query;
+            };
+            try {
+                const record = await database.loadClassRecord("class-1");
+                return { projects: record.projects.length, reviews: record.reviews.length, largest: Math.max(...parts) };
+            } finally {
+                sb.from = real;
+            }
+        });
+
+        expect(result).toEqual({ projects: 1250, reviews: 1250, largest: 100 });
     });
 });
 
@@ -376,7 +593,7 @@ test.describe("adding a student", () => {
         await addStudent(page, "Cam");
 
         await expect(roster(page)).toHaveText([/1\s+Ali/, /2\s+Bea/, /3\s+Cam/, /Abe/]);
-        expect(await rows(page, "students")).toHaveLength(5);
+        expect(await rows(page, "students")).toHaveLength(7);
     });
 
     test("says so if they are already in the Class", async ({ page }) => {
@@ -384,7 +601,7 @@ test.describe("adding a student", () => {
         await addStudent(page, "Ali");
 
         await expect.poll(() => said(page)).toEqual(["That student is already in this class."]);
-        expect(await rows(page, "students")).toHaveLength(5);
+        expect(await rows(page, "students")).toHaveLength(7);
     });
 
     test("ignores a student with that name in another Class", async ({ page }) => {
@@ -392,7 +609,7 @@ test.describe("adding a student", () => {
         await addStudent(page, "Dan");
 
         await expect(roster(page)).toHaveCount(4);
-        expect(await rows(page, "students")).toHaveLength(6);
+        expect(await rows(page, "students")).toHaveLength(8);
     });
 
     for (const [when, op, name] of [
@@ -409,7 +626,7 @@ test.describe("adding a student", () => {
             await expect.poll(() => said(page)).toContain(BROKEN.message);
             await expect(page.locator("#newStudentName")).toHaveValue(name);
             await expect(roster(page)).toHaveCount(3);
-            expect(await rows(page, "students")).toHaveLength(5);
+            expect(await rows(page, "students")).toHaveLength(7);
         });
     }
 });
@@ -458,7 +675,7 @@ test.describe("uploading a class list", () => {
         await expect(roster(page)).toHaveText([
             /1\s+Ali/, /2\s+Bea/, /3\s+Cam/, /4\s+Eve/, /5\s+Fay/, /Abe/
         ]);
-        expect(await rows(page, "students")).toHaveLength(7);
+        expect(await rows(page, "students")).toHaveLength(9);
         await expect(page.locator("#classImportPreview")).toBeHidden();
         expect(errors).toEqual([]);
     });

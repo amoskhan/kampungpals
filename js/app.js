@@ -835,8 +835,7 @@ const downloadReviewMapButton =
 const annotationPenButton =
     $("annotationPenButton");
 
-const clearAnnotationsButton =
-    $("clearAnnotationsButton");
+
 
 const backToDashboardButton =
     $("backToDashboardButton");
@@ -10914,232 +10913,6 @@ function renderAll() {
 ANNOTATIONS
 ========================================================= */
 
-function renderAnnotations() {
-
-    annotationLayer.innerHTML =
-        "";
-
-
-    annotations.forEach(
-
-        stroke => {
-
-            const polyline =
-                document.createElementNS(
-                    SVG_NS,
-                    "polyline"
-                );
-
-
-            polyline.setAttribute(
-                "points",
-                pointsToString(
-                    stroke.points ||
-                    []
-                )
-            );
-
-
-            polyline.setAttribute(
-                "class",
-                "teacher-ink"
-            );
-
-
-            annotationLayer.appendChild(
-                polyline
-            );
-        }
-    );
-
-
-    if (
-
-        annotationDrawing &&
-
-        currentAnnotationPoints.length >
-        1
-
-    ) {
-
-        const polyline =
-            document.createElementNS(
-                SVG_NS,
-                "polyline"
-            );
-
-
-        polyline.setAttribute(
-            "points",
-            pointsToString(
-                currentAnnotationPoints
-            )
-        );
-
-
-        polyline.setAttribute(
-            "class",
-            "teacher-ink"
-        );
-
-
-        annotationLayer.appendChild(
-            polyline
-        );
-    }
-}
-
-
-function beginTeacherAnnotation(
-    event
-) {
-
-    if (
-        annotationPenButton.disabled ||
-        !annotationPenButton
-            .classList
-            .contains(
-                "active"
-            )
-    ) {
-
-        return;
-    }
-
-
-    annotationDrawing =
-        true;
-
-
-    currentAnnotationPoints = [
-        getCanvasPoint(event)
-    ];
-
-
-    canvas.setPointerCapture(
-        event.pointerId
-    );
-}
-
-
-function moveTeacherAnnotation(
-    event
-) {
-
-    if (
-        !annotationDrawing
-    ) {
-
-        return;
-    }
-
-
-    const point =
-        getCanvasPoint(
-            event
-        );
-
-
-    const previous =
-        currentAnnotationPoints[
-            currentAnnotationPoints.length -
-            1
-        ];
-
-
-    if (
-        distanceBetween(
-            point,
-            previous
-        ) >
-        3
-    ) {
-
-        currentAnnotationPoints.push(
-            point
-        );
-
-
-        renderAnnotations();
-    }
-}
-
-
-function endTeacherAnnotation() {
-
-    if (
-        !annotationDrawing
-    ) {
-
-        return;
-    }
-
-
-    annotationDrawing =
-        false;
-
-
-    if (
-        currentAnnotationPoints.length >
-        1
-    ) {
-
-        annotations.push({
-
-            points:
-                currentAnnotationPoints.map(
-
-                    point => ({
-                        ...point
-                    })
-                )
-        });
-    }
-
-
-    currentAnnotationPoints =
-        [];
-
-
-    renderAnnotations();
-}
-
-
-annotationPenButton.addEventListener(
-
-    "click",
-
-    () =>
-        annotationPenButton
-            .classList
-            .toggle(
-                "active"
-            )
-);
-
-
-clearAnnotationsButton.addEventListener(
-
-    "click",
-
-    () => {
-
-        if (
-            confirm(
-                "Clear all teacher ink on this submission?"
-            )
-        ) {
-
-            annotations =
-                [];
-
-
-            renderAnnotations();
-        }
-    }
-);
-
-
 /* =========================================================
 AUTH / STUDENT / GUEST
 ========================================================= */
@@ -12162,216 +11935,6 @@ async function fetchStudentReview(
 }
 
 
-function resetStudentReviewState() {
-
-    studentReviewData =
-        null;
-
-    studentReviewIsForEarlierProject =
-        false;
-
-
-    studentReviewVisible =
-        true;
-
-
-    annotations =
-        [];
-
-
-    studentReviewPanel.hidden =
-        true;
-
-
-    studentReviewDate.textContent =
-        "";
-
-
-    studentTeacherFeedbackText.textContent =
-        "";
-    studentReviewVerdict.hidden =
-        true;
-    toggleStudentMarkedWorkButton.hidden =
-        false;
-
-
-    toggleStudentMarkedWorkButton.textContent =
-        "Hide teacher markings";
-}
-
-
-// Says whether the student's map was Approved or Returned.
-async function showStudentReviewVerdict(
-    submissionId
-) {
-    studentReviewVerdict.hidden =
-        true;
-
-    if (!submissionId) {
-        return;
-    }
-
-    let verdict;
-
-
-    try {
-
-        verdict =
-            await database.loadReviewVerdict(
-                submissionId
-            );
-    }
-
-    // Before the database step is run there is simply no verdict to show.
-    catch {
-
-        return;
-    }
-
-
-    if (
-
-        currentSubmission?.id !== submissionId ||
-        studentReviewPanel.hidden
-    ) {
-        return;
-    }
-
-    if (
-
-        verdict !== "approved" &&
-        verdict !== "returned"
-    ) {
-        return;
-    }
-
-    studentReviewVerdict.textContent =
-        verdict === "approved"
-            ? "Approved: no changes needed."
-            : "Returned: your teacher would like changes. See the feedback below.";
-    studentReviewVerdict.className =
-        `student-review-verdict is-${verdict}`;
-    studentReviewVerdict.hidden =
-        false;
-}
-
-function applyStudentReviewSnapshot(
-    value
-) {
-
-    const review =
-        normaliseTeacherReviewSnapshot(
-            value
-        );
-
-
-    if (!review) {
-
-        resetStudentReviewState();
-
-        return;
-    }
-
-
-    studentReviewData =
-        review;
-
-    studentReviewIsForEarlierProject =
-        false;
-
-
-    studentReviewVisible =
-        true;
-
-
-    annotations =
-        deepClone(
-            review.annotations
-        );
-
-
-    studentTeacherFeedbackText.textContent =
-
-        review.feedback.trim() ||
-
-        (
-            review.annotations.length
-
-                ? "Your teacher has added markings to your map."
-
-                : "Your teacher has reviewed this project."
-        );
-
-
-    studentReviewDate.textContent =
-
-        review.updatedAt
-
-            ? `Reviewed ${new Date(review.updatedAt).toLocaleString()}`
-
-            : "Teacher review available";
-
-
-    toggleStudentMarkedWorkButton.hidden =
-        !review.annotations.length;
-
-
-    toggleStudentMarkedWorkButton.textContent =
-        "Hide teacher markings";
-
-
-    studentReviewPanel.hidden =
-        false;
-    applyStudentEditLockUI();
-    showStudentReviewVerdict(
-        currentSubmission?.id
-    );
-}
-
-
-toggleStudentMarkedWorkButton.addEventListener(
-
-    "click",
-
-    () => {
-
-        if (
-            !studentReviewData
-        ) {
-
-            return;
-        }
-
-
-        studentReviewVisible =
-            !studentReviewVisible;
-
-
-        annotations =
-
-            studentReviewVisible
-
-                ? deepClone(
-                    studentReviewData.annotations
-                )
-
-                : [];
-
-
-        toggleStudentMarkedWorkButton.textContent =
-
-            studentReviewVisible
-
-                ? "Hide teacher markings"
-
-                : "Show teacher markings";
-
-
-        renderAnnotations();
-    }
-);
-
-
 async function getProjectReviewSnapshot(
     project
 ) {
@@ -12728,52 +12291,6 @@ function reviewIsHandedIn() {
                 )
         }).teacherCanMark
     );
-}
-
-
-function applyReviewMarkingState() {
-
-    const handedIn =
-        reviewIsHandedIn();
-
-
-    annotationPenButton.disabled =
-        !handedIn;
-
-    annotationPenButton.classList.toggle(
-        "active",
-        handedIn
-    );
-
-    clearAnnotationsButton.disabled =
-        !handedIn;
-
-    saveTeacherFeedbackButton.disabled =
-        !handedIn;
-
-    teacherFeedbackText.disabled =
-        !handedIn;
-
-    reviewDraftNotice.hidden =
-        handedIn;
-
-    handInForThemButton.hidden =
-        handedIn;
-
-    reviewHint.hidden =
-        !handedIn;
-    applyReviewVerdictLock();
-
-    // Only a handed-in map can be downloaded to print. It goes back at the end
-    // of the toolbar if the toolbar was rebuilt.
-    if (!downloadReviewMapButton.isConnected) {
-        teacherReviewToolbar.appendChild(
-            downloadReviewMapButton
-        );
-    }
-
-    downloadReviewMapButton.hidden =
-        !handedIn;
 }
 
 
@@ -13742,40 +13259,6 @@ async function checkForReviewUpdate() {
     showUpdatedStudentReview(
         review
     );
-}
-
-
-function showUpdatedStudentReview(
-    review
-) {
-
-    const keepMarkingsHidden =
-        Boolean(studentReviewData) &&
-        !studentReviewVisible;
-
-    applyStudentReviewSnapshot(
-        review
-    );
-
-    if (
-        keepMarkingsHidden &&
-        studentReviewData
-    ) {
-
-        studentReviewVisible =
-            false;
-
-        annotations =
-            [];
-
-        toggleStudentMarkedWorkButton.textContent =
-            "Show teacher markings";
-    }
-
-    renderAnnotations();
-
-    statusBar.textContent =
-        "Teacher feedback updated.";
 }
 
 
@@ -22989,7 +22472,7 @@ saveTeacherFeedbackButton.addEventListener(
 
 
             saveTeacherFeedbackButton.textContent =
-                "Save feedback + ink";
+                "Save review";
 
 
             return;
@@ -23024,7 +22507,7 @@ saveTeacherFeedbackButton.addEventListener(
 
 
             statusBar.textContent =
-                "Teacher feedback and red ink saved. Students will see the latest review from My Projects.";
+                "Teacher review saved: red ink, point comments and overall feedback are up to date.";
 
 
             saveTeacherFeedbackButton.textContent =
@@ -23040,7 +22523,7 @@ saveTeacherFeedbackButton.addEventListener(
 
 
                     saveTeacherFeedbackButton.textContent =
-                        "Save feedback + ink";
+                        "Save review";
                 },
 
                 1200
@@ -23073,7 +22556,7 @@ saveTeacherFeedbackButton.addEventListener(
 
 
             saveTeacherFeedbackButton.textContent =
-                "Save feedback + ink";
+                "Save review";
         }
     }
 );
@@ -24668,7 +24151,11 @@ async function initialise() {
 }
 
 
-initialise();
+// Once every script has loaded, because it uses functions from them.
+document.addEventListener(
+    "DOMContentLoaded",
+    initialise
+);
 
 
 async function deleteStudentSubmissionProgress(

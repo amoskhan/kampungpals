@@ -9492,3 +9492,151 @@ color:#a4541a;
 .student-review-verdict.is-approved {
 color:var(--forest-dark);
 }
+
+/* Teacher point comments */
+.review-comment-pin {
+cursor:pointer;
+pointer-events:all;
+}
+
+.review-comment-pin circle {
+fill:#b95a4c;
+stroke:#fff;
+stroke-width:4;
+filter:drop-shadow(0 2px 2px rgba(0,0,0,.18));
+}
+
+.review-comment-pin text {
+fill:#fff;
+font-size:17px;
+font-weight:900;
+text-anchor:middle;
+dominant-baseline:middle;
+pointer-events:none;
+user-select:none;
+}
+
+.review-comment-editor {
+position:absolute;
+z-index:45;
+width:min(300px,calc(100% - 24px));
+padding:10px;
+border:1px solid rgba(0,0,0,.2);
+border-radius:10px;
+background:#fffdf8;
+box-shadow:0 9px 28px rgba(0,0,0,.22);
+}
+
+.review-comment-head {
+display:flex;
+align-items:center;
+justify-content:space-between;
+gap:10px;
+margin-bottom:7px;
+}
+
+.review-comment-head strong {
+font-size:13px;
+}
+
+.review-comment-head button {
+width:28px;
+height:28px;
+border:0;
+border-radius:6px;
+background:#eeeae1;
+font-size:20px;
+cursor:pointer;
+}
+
+.review-comment-editor textarea {
+width:100%;
+min-height:90px;
+padding:8px 9px;
+border:1px solid #bbbdb7;
+border-radius:7px;
+background:#fff;
+font:inherit;
+font-size:13px;
+line-height:1.4;
+resize:vertical;
+}
+
+.review-comment-actions {
+display:flex;
+justify-content:flex-end;
+gap:7px;
+margin-top:8px;
+}
+
+.review-comment-actions button {
+min-height:34px;
+padding:6px 10px;
+border-radius:7px;
+font:inherit;
+font-size:12px;
+font-weight:800;
+cursor:pointer;
+}
+
+.review-comment-delete {
+margin-right:auto;
+border:1px solid #d7aaa3;
+background:#fff;
+color:#8c3d34;
+}
+
+.review-comment-save {
+border:1px solid var(--forest-dark);
+background:var(--forest);
+color:#fff;
+}
+
+/* Student point-comment list */
+.review-student-comments {
+margin-top:10px;
+padding-top:10px;
+border-top:1px solid #ccd9cf;
+}
+
+.review-student-comments > strong {
+display:block;
+margin-bottom:6px;
+font-size:12px;
+}
+
+.review-student-comments ol {
+margin:0;
+padding-left:22px;
+}
+
+.review-student-comments li {
+margin:4px 0;
+color:var(--ink);
+font-size:12px;
+line-height:1.45;
+}
+
+/* Teacher marking toolbar stays compact */
+#teacherReviewToolbar {
+flex-wrap:wrap;
+justify-content:flex-end;
+max-width:calc(100% - 24px);
+}
+
+#teacherReviewToolbar .review-tool {
+min-height:34px;
+padding:6px 9px;
+white-space:nowrap;
+}
+
+@media (max-width:700px) {
+#teacherReviewToolbar {
+left:7px;
+right:7px;
+bottom:7px;
+overflow-x:auto;
+flex-wrap:nowrap;
+justify-content:flex-start;
+}
+}

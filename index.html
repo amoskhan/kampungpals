@@ -11,7 +11,7 @@ href="assets/logo.svg"
 >
 <link
 rel="stylesheet"
-href="css/style.css?v=20261225g"
+href="css/style.css?v=20261225h"
 >
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -781,13 +781,23 @@ id="annotationPenButton"
 class="review-tool active"
 type="button"
 >
-✍ Red Pen
+✍ Pen
 </button>
 
 <button
-id="clearAnnotationsButton"
+id="reviewCommentButton"
 class="review-tool"
 type="button"
+aria-label="Place a point-specific comment"
+>
+📍 Comment
+</button>
+
+<button
+id="clearInkButton"
+class="review-tool"
+type="button"
+aria-label="Clear red ink but keep point comments"
 >
 Clear Ink
 </button>
@@ -802,6 +812,33 @@ hidden
 ⬇ Download this map
 </button>
 
+</div>
+
+<div
+id="reviewCommentEditor"
+class="review-comment-editor"
+hidden
+>
+<div class="review-comment-head">
+<strong>Point comment</strong>
+<button type="button" data-comment-close aria-label="Close">×</button>
+</div>
+
+<textarea
+rows="4"
+maxlength="500"
+placeholder="Write a comment about this exact point..."
+></textarea>
+
+<div class="review-comment-actions">
+<button type="button" class="review-comment-delete" data-comment-delete hidden>
+Delete
+</button>
+
+<button type="button" class="review-comment-save" data-comment-save>
+Save comment
+</button>
+</div>
 </div>
 
 </section>
@@ -828,7 +865,7 @@ class="review-meta"
 
 <div class="review-field">
 <label for="teacherFeedbackText">
-Written feedback
+Overall feedback
 </label>
 
 <textarea
@@ -906,7 +943,7 @@ id="saveTeacherFeedbackButton"
 class="primary-button"
 type="button"
 >
-Save feedback + ink
+Save review
 </button>
 
 <p
@@ -948,6 +985,15 @@ hidden
 id="studentTeacherFeedbackText"
 class="student-review-feedback"
 ></p>
+
+<div
+id="studentReviewComments"
+class="review-student-comments"
+hidden
+>
+<strong>Point comments</strong>
+<ol></ol>
+</div>
 </div>
 
 <button
@@ -955,7 +1001,7 @@ id="toggleStudentMarkedWorkButton"
 class="quiet-button"
 type="button"
 >
-Hide teacher markings
+Hide map markings
 </button>
 
 </section>
@@ -3141,14 +3187,15 @@ Save
 </div>
 
 <!-- Change ?v= on these files whenever they change, so browsers stop using old copies. -->
-<script src="js/project-access.js?v=20261225g"></script>
-<script src="js/reference-fit.js?v=20261225g"></script>
-<script src="js/follow-on.js?v=20261225g"></script>
-<script src="js/map-downloads.js?v=20261225g"></script>
-<script src="js/database.js?v=20261225g"></script>
-<script src="js/app.js?v=20261225g"></script>
-<script src="js/map-tools.js?v=20261225g"></script>
-<script src="js/revised-map.js?v=20261225g"></script>
-<script src="js/tutorial.js?v=20261225g"></script>
+<script src="js/project-access.js?v=20261225h"></script>
+<script src="js/reference-fit.js?v=20261225h"></script>
+<script src="js/follow-on.js?v=20261225h"></script>
+<script src="js/map-downloads.js?v=20261225h"></script>
+<script src="js/database.js?v=20261225h"></script>
+<script src="js/app.js?v=20261225h"></script>
+<script src="js/review.js?v=20261225h"></script>
+<script src="js/map-tools.js?v=20261225h"></script>
+<script src="js/revised-map.js?v=20261225h"></script>
+<script src="js/tutorial.js?v=20261225h"></script>
 </body>
 </html>

@@ -2013,37 +2013,30 @@ Enter a task code above to open a task.
 
     ========================================================= */
 
-    const previousApplyStudentReviewSnapshot =
-        applyStudentReviewSnapshot;
+    function reviewWasShown() {
 
-    applyStudentReviewSnapshot =
-        function (
-            ...args
+        if (
+
+            appMode === "student" &&
+
+            currentSubmission?.id &&
+
+            currentRevisionInfo &&
+
+            integerVersion(
+                currentRevisionInfo
+                    .submission_number
+            ) === 1
+
         ) {
 
-            const result =
-                previousApplyStudentReviewSnapshot(
-                    ...args
-                );
+            refreshCurrentCorrectionsUI({
+                force:
+                    true
+            });
+        }
+    }
 
-            if (
-                appMode === "student" &&
-                currentSubmission?.id &&
-                currentRevisionInfo &&
-                integerVersion(
-                    currentRevisionInfo
-                        .submission_number
-                ) === 1
-            ) {
-
-                refreshCurrentCorrectionsUI({
-                    force:
-                        true
-                });
-            }
-
-            return result;
-        };
 
     /* =========================================================
 
@@ -2051,36 +2044,23 @@ Enter a task code above to open a task.
 
     ========================================================= */
 
-    const previousResetStudentReviewState =
-        resetStudentReviewState;
+    function reviewWasReset() {
 
-    resetStudentReviewState =
-        function (
-            ...args
-        ) {
+        [
+            reviewActions,
+            startCorrectionsButton,
+            viewOriginalButton,
+            correctionNote,
+            inkNote
+        ].forEach(
+            element => {
 
-            const result =
-                previousResetStudentReviewState(
-                    ...args
-                );
+                element.hidden =
+                    true;
+            }
+        );
+    }
 
-            reviewActions.hidden =
-                true;
-
-            startCorrectionsButton.hidden =
-                true;
-
-            viewOriginalButton.hidden =
-                true;
-
-            correctionNote.hidden =
-                true;
-
-            inkNote.hidden =
-                true;
-
-            return result;
-        };
 
     /* =========================================================
 
@@ -2185,45 +2165,34 @@ Enter a task code above to open a task.
 
     ========================================================= */
 
-    const originalShowUpdatedStudentReview =
-        showUpdatedStudentReview;
+    // For a Revised Map that is open: its own Review, or the earlier map's.
+    function showUpdatedReview(
+        review
+    ) {
 
-    showUpdatedStudentReview =
-        function (
+        if (
             review
         ) {
 
-            if (
-                appMode === "student" &&
-                isCorrectionProject()
-            ) {
-
-                if (
-                    review
-                ) {
-
-                    renderMarkedCorrection(
-                        review
-                    );
-
-                    statusBar.textContent =
-                        "Your teacher has marked Submission 2 — Corrected Work.";
-
-                    return;
-                }
-
-                refreshCurrentCorrectionsUI({
-                    force:
-                        true
-                });
-
-                return;
-            }
-
-            return originalShowUpdatedStudentReview(
+            renderMarkedCorrection(
                 review
             );
-        };
+
+
+            statusBar.textContent =
+                "Your teacher has marked Submission 2 — Corrected Work.";
+
+
+            return;
+        }
+
+
+        refreshCurrentCorrectionsUI({
+            force:
+                true
+        });
+    }
+
 
     /* =========================================================
 
@@ -2674,6 +2643,9 @@ Enter a task code above to open a task.
             syncProfileScopeUI,
         showTaskFolder,
         addRevisionInfo,
+        reviewWasShown,
+        reviewWasReset,
+        showUpdatedReview,
         versionOf:
             projectVersionInList
     };

@@ -30,9 +30,10 @@ When you change any script or stylesheet, raise the `?v=` number on **all** of t
 4. `map-downloads.js`
 5. `database.js`
 6. `app.js`
-7. `map-tools.js`
-8. `revised-map.js`
-9. `tutorial.js`
+7. `review.js`
+8. `map-tools.js`
+9. `revised-map.js`
+10. `tutorial.js`
 
 ## Overrides
 
@@ -45,14 +46,6 @@ Each of these functions is declared in `app.js` and replaced as the scripts load
 | `applyToolPermissions` | `map-tools.js` | Yes |
 | `updateToolbarActiveState` | `map-tools.js` | Yes |
 | `renderAll` | `map-tools.js` | Yes |
-| `renderAnnotations` | `map-tools.js` | **Never** |
-| `beginTeacherAnnotation` | `map-tools.js` | **Never** |
-| `moveTeacherAnnotation` | `map-tools.js` | **Never** |
-| `endTeacherAnnotation` | `map-tools.js` | **Never** |
-| `applyReviewMarkingState` | `map-tools.js` | Yes |
-| `applyStudentReviewSnapshot` | `map-tools.js`, `revised-map.js` | Yes |
-| `resetStudentReviewState` | `map-tools.js`, `revised-map.js` | Yes |
-| `showUpdatedStudentReview` | `revised-map.js` | Except on a Revised Map |
 
 `tests/script-rules.test.js` fails if this table or the script order is out of date, or if the number of overrides changes.
 
@@ -60,10 +53,7 @@ Each of these functions is declared in `app.js` and replaced as the scripts load
 
 These change what `app.js` does without replacing a function, so the test can't see them. Keep this list up to date by hand.
 
-- **Clear Ink on a Review:** `map-tools.js` puts its own button in place of the one in `index.html`, so the listener in `app.js` never runs. The new button keeps point comments.
 - **App Tutorial buttons:** while it runs, `tutorial.js` catches clicks on Save Now, hand in, download, My Projects and Clear Entire Map before `app.js` does.
-- **"Hide map markings" button:** `map-tools.js` watches its label and rewrites "teacher markings" as "map markings".
-- **Save button on a Review:** `map-tools.js` watches its label, rewrites "Save feedback + ink" as "Save review", and changes the status message after saving.
 
 ## Adding code
 

@@ -98,7 +98,8 @@ kampungpals/
 │   ├── map-downloads.js    # file names, sizes and formats for map downloads
 │   ├── database.js         # every call to Supabase
 │   ├── app.js              # the main app
-│   ├── map-tools.js        # extra drawing tools and Review comments
+│   ├── review.js           # marking a map, and what a student sees of their Review
+│   ├── map-tools.js        # extra drawing tools
 │   ├── revised-map.js      # Task folders and Revised Maps
 │   └── tutorial.js         # the App Tutorial
 ├── assets/                 # logo and images

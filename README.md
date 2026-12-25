@@ -47,17 +47,21 @@ Then open <http://127.0.0.1:8000/>.
 
 ## Run the tests
 
-The tests need only [Node.js](https://nodejs.org), and have been run on version 22:
+GitHub runs all three sets of tests below on every pull request.
+
+### Logic tests
+
+These need only [Node.js](https://nodejs.org), and have been run on version 22:
 
 ```sh
 node --test
 ```
 
-They cover the logic in `js/project-access.js` and `js/reference-fit.js`.
+They cover the logic in `js/project-access.js`, `js/reference-fit.js`, `js/follow-on.js` and `js/map-downloads.js`. They also check the scripts themselves: that the `?v=` numbers match, and that [CLAUDE.md](CLAUDE.md) lists the right script order and overrides.
 
 ### Database tests
 
-`tests/sql/` runs the scripts in `docs/sql/` in [PGlite](https://pglite.dev) (Postgres inside Node) against a minimal stand-in for the Supabase schema (`schema.sql`), so nothing touches real data. They cover Follow-on copies keeping their students (issue #29). Set them up once, then run them:
+`tests/sql/` runs the scripts in `docs/sql/` in [PGlite](https://pglite.dev) (Postgres inside Node) against a minimal stand-in for the Supabase schema (`schema.sql`), so nothing touches real data. They cover Follow-on Tasks and their Groups, Approved and Returned Reviews, and the rules for Revised Maps. Set them up once, then run them:
 
 ```sh
 cd tests/sql
@@ -67,7 +71,7 @@ npm test
 
 ### Browser tests
 
-`tests/browser/` runs the real app in Chromium with Supabase replaced by an in-memory fake (`fake-supabase.js`), so nothing touches real data. They cover the Task editor and Revised Maps. Set them up once, then run them:
+`tests/browser/` runs the real app in Chromium with Supabase replaced by an in-memory fake (`fake-supabase.js`), so nothing touches real data. They cover the Task editor, opening a Task, Reviews, Revised Maps, Follow-on Tasks and getting a Class ready for one. Set them up once, then run them:
 
 ```sh
 cd tests/browser
@@ -82,6 +86,7 @@ Each test sets up the rows and server replies it needs in `window.fakeSupabase`.
 
 ```text
 kampungpals/
+├── CLAUDE.md               # guide for AI agents, including the overrides
 ├── index.html              # the app's single page
 ├── privacy.html            # privacy policy
 ├── css/
@@ -89,21 +94,26 @@ kampungpals/
 ├── js/                     # loaded in this order by index.html
 │   ├── project-access.js   # what a device may do with a Project
 │   ├── reference-fit.js    # how a Reference Map fills the map area
+│   ├── follow-on.js        # rules and wording for Follow-on Tasks
+│   ├── map-downloads.js    # file names, sizes and formats for map downloads
 │   ├── app.js              # the main app
 │   ├── map-tools.js        # extra drawing tools and Review comments
 │   ├── revised-map.js      # task folders and redoing a Marked map
 │   └── tutorial.js         # the App Tutorial
 ├── assets/                 # logo and images
-├── tests/                  # run with node --test
-│   └── browser/            # browser tests, run with npm test (see above)
+├── tests/                  # logic tests, run with node --test
+│   ├── browser/            # browser tests, run with npm test (see above)
+│   └── sql/                # database tests, run with npm test (see above)
 ├── tools/                  # App Feedback email script (Google Apps Script)
 ├── docs/
 │   ├── adr/                # decisions and why they were made
-│   └── specs/              # what each feature was meant to do
+│   ├── research/           # facts we looked up, with sources
+│   ├── specs/              # what each feature was meant to do
+│   └── sql/                # database changes, each with a check and an undo
 └── GLOSSARY.md             # what the app's words mean
 ```
 
-`map-tools.js`, `revised-map.js` and `tutorial.js` change some functions from `app.js` as they load, so the order in `index.html` matters.
+`map-tools.js`, `revised-map.js` and `tutorial.js` change some functions from `app.js` as they load, so the order in `index.html` matters. [CLAUDE.md](CLAUDE.md#overrides) lists every one.
 
 ## Publishing
 

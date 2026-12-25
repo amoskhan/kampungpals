@@ -315,6 +315,7 @@ test.describe("a student's Review", () => {
         const errors = await open(page, "first");
 
         await expect(page.locator("#studentReviewVerdict")).toContainText("Returned: your teacher would like changes.");
+        await expect(page.locator("#studentReviewVerdict")).toBeVisible();
         await expect(page.locator("#studentTeacherFeedbackText")).toHaveText("Add the gate.");
         await expect(comments(page)).toHaveText(["Gate here"]);
         await expect(marks(page)).toHaveCount(2);
@@ -428,5 +429,15 @@ test.describe("a student's Review", () => {
         await expect(panel(page)).toBeHidden();
         await expect(marks(page)).toHaveCount(0);
         await expect(comments(page)).toHaveCount(0);
+    });
+
+    test("leaves nothing behind while the next map loads", async ({ page }) => {
+        await open(page, "revised");
+        await expect(page.getByRole("button", { name: "View Marked Submission 1" })).toBeVisible();
+        await page.evaluate(() => resetStudentReviewState());
+        expect(await page.evaluate(() =>
+            ["View Marked Submission 1", "Start Corrections", "Open Corrections"].filter(text =>
+                [...studentReviewPanel.querySelectorAll("button")].some(item => item.textContent === text && !item.hidden))
+        )).toEqual([]);
     });
 });

@@ -133,9 +133,13 @@ test("a comment can be deleted, or left alone", async ({ page }) => {
     await expect(editor(page)).toBeHidden();
     await expect(pins(page)).toHaveCount(1);
 
-    await pins(page).click();
+    await page.evaluate(() => {
+        annotations.push({ type: "comment", id: "c2", x: 700, y: 400, text: "Keep me" });
+        renderAnnotations();
+    });
+    await pins(page).first().click();
     await page.locator("[data-comment-delete]").click();
-    await expect(pins(page)).toHaveCount(0);
+    await expect(pins(page).locator("title")).toHaveText(["Keep me"]);
     await expect(ink(page)).toHaveCount(1);
     await expect(status(page)).toHaveText("Point comment removed. Save the review to keep this change.");
 });
@@ -219,4 +223,9 @@ test("the next map starts with the pen and no comment open", async ({ page }) =>
     await expect(editor(page)).toBeHidden();
     await expect(pen(page)).toHaveClass(/active/);
     await expect(commentTool(page)).not.toHaveClass(/active/);
+
+    // The same when another map opens without going back first.
+    await commentTool(page).click();
+    await page.evaluate(() => openSubmissionReview("map-1"));
+    await expect(pen(page)).toHaveClass(/active/);
 });

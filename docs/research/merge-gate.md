@@ -12,7 +12,7 @@ A "check" is the pass or fail mark GitHub puts on a pull request. A "ruleset" is
 4. **Run the tests on every pull request, with no path filters.** A filtered-out workflow leaves its check waiting for ever. A job skipped by an `if:` counts as a pass.
 5. **Order matters:** merge the workflow, see all three checks pass, then switch on the ruleset.
 6. **The rule on `main` is the only gate before the live site.** We found no Cloudflare setting that waits for GitHub's checks. The GitHub Pages workflow doesn't wait for tests either.
-7. **Cloudflare preview sites use our real Supabase project.** The address is fixed in `js/app.js`. Treat a preview like a local copy: never test on a real Class.
+7. **Cloudflare preview sites use our real Supabase project.** The address is fixed in `js/database.js`. Treat a preview like a local copy: never test on a real Class.
 8. **Branches must be up to date with `main` before merging** (question 3). This was agreed after the research, and is in [the spec](../specs/safer-changes.md).
 
 ## 1. Ruleset or classic branch protection?
@@ -132,7 +132,7 @@ We use Playwright 1.65.1.
 
 - **Previews are on by default** for [every branch other than production](https://developers.cloudflare.com/pages/configuration/branch-build-controls/#preview-branch-control), and [their addresses are public](https://developers.cloudflare.com/pages/configuration/preview-deployments/#customize-preview-deployments-access). Pull requests from [other people's copies of the repo don't get one](https://developers.cloudflare.com/pages/configuration/git-integration/github-integration/#preview-urls).
 - **To change this:** Settings > Build > Branch control, then choose [all branches, none or custom](https://developers.cloudflare.com/pages/configuration/branch-build-controls/#preview-branch-control). Previews can also be [limited to people we allow](https://developers.cloudflare.com/pages/configuration/preview-deployments/#customize-preview-deployments-access).
-- **Previews use real data.** A preview publishes the branch's own files, and `js/app.js` (line 87) has one fixed Supabase address with no separate test setting. **Not confirmed:** whether Google sign-in works on a preview, which depends on our Supabase settings.
+- **Previews use real data.** A preview publishes the branch's own files, and `js/database.js` has one fixed Supabase address with no separate test setting. **Not confirmed:** whether Google sign-in works on a preview, which depends on our Supabase settings.
 - **Does it wait for GitHub's checks?** By default it deploys [on every commit](https://developers.cloudflare.com/pages/configuration/branch-build-controls/) to `main`. We found no setting to wait, and its list of [reasons to skip a build](https://developers.cloudflare.com/pages/configuration/branch-build-controls/#build-skip-behavior-and-evaluation-order) doesn't mention checks. No page says so outright, so this is **our reading**.
 - **Don't make Cloudflare's own check required.** It [doesn't appear when a build is skipped](https://developers.cloudflare.com/pages/configuration/git-integration/github-integration/#check-runs), which would block merging.
 

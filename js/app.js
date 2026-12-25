@@ -81,35 +81,6 @@ const EDITOR_TOKEN =
     getOrCreateEditorToken();
 
 
-const APP_CONFIG = {
-
-    supabaseUrl:
-        "https://rdchyopkpbphcefkcnqs.supabase.co",
-
-    supabaseAnonKey:
-        "sb_publishable_t5MAatZBfgjK0ldu-TTKzw_6Fexkgcf",
-
-    referenceBucket:
-        "reference-maps"
-};
-
-
-const BACKEND_READY =
-    !APP_CONFIG.supabaseUrl.includes("PASTE_") &&
-    !APP_CONFIG.supabaseAnonKey.includes("PASTE_");
-
-
-const sb =
-    BACKEND_READY
-
-        ? window.supabase.createClient(
-            APP_CONFIG.supabaseUrl,
-            APP_CONFIG.supabaseAnonKey
-        )
-
-        : null;
-
-
 const FIXED_SHAPES = [
     "rectangle",
     "square",
@@ -11338,194 +11309,6 @@ clearAnnotationsButton.addEventListener(
 AUTH / STUDENT / GUEST
 ========================================================= */
 
-async function ensureAnonymousStudentSession() {
-
-    if (
-        !BACKEND_READY
-    ) {
-
-        return null;
-    }
-
-
-    const {
-        data: {
-            session
-        }
-    } =
-        await sb
-            .auth
-            .getSession();
-
-
-    let userIsGone =
-        false;
-
-
-    if (
-        session?.user?.is_anonymous
-    ) {
-
-        const {
-            error: userError
-        } =
-            await sb
-                .auth
-                .getUser();
-
-
-        userIsGone =
-            userError?.status >= 400 &&
-            userError.status < 500;
-
-
-        if (
-            !userIsGone
-        ) {
-
-            return session.user;
-        }
-
-
-        console.warn(
-            "Remembered student sign-in no longer exists; starting a fresh one.",
-            userError
-        );
-    }
-
-
-    if (session) {
-
-        await sb
-            .auth
-            .signOut(
-                userIsGone
-                    ? {
-                        scope:
-                            "local"
-                    }
-                    : undefined
-            );
-    }
-
-
-    const {
-        data,
-        error
-    } =
-        await sb
-            .auth
-            .signInAnonymously();
-
-
-    if (error) {
-
-        throw error;
-    }
-
-
-    return data.user;
-}
-
-
-async function createFreshAnonymousSession() {
-
-    if (
-        !BACKEND_READY
-    ) {
-
-        return null;
-    }
-
-
-    const {
-        error: signOutError
-    } =
-        await sb
-            .auth
-            .signOut();
-
-
-    if (
-        signOutError
-    ) {
-
-        await sb
-            .auth
-            .signOut({
-                scope:
-                    "local"
-            });
-    }
-
-
-    const {
-        data,
-        error
-    } =
-        await sb
-            .auth
-            .signInAnonymously();
-
-
-    if (error) {
-
-        throw error;
-    }
-
-
-    return data.user;
-}
-
-
-async function ensureRegisteredStudentSession() {
-
-    const user =
-        await ensureAnonymousStudentSession();
-
-
-    if (!user) {
-
-        return null;
-    }
-
-
-    const {
-        data,
-        error
-    } =
-        await sb.rpc(
-            "guest_current_profile"
-        );
-
-
-    if (error) {
-
-        throw error;
-    }
-
-
-    const existingGuest =
-
-        Array.isArray(data)
-
-            ? data[0]
-
-            : data;
-
-
-    if (
-        existingGuest
-    ) {
-
-        return await createFreshAnonymousSession();
-    }
-
-
-    return user;
-}
-
-
 async function detectResumeGuestSession() {
 
     resumeGuestButton.hidden =
@@ -11534,28 +11317,8 @@ async function detectResumeGuestSession() {
 
     try {
 
-        const {
-            data,
-            error
-        } =
-            await sb.rpc(
-                "guest_current_profile"
-            );
-
-
-        if (error) {
-
-            throw error;
-        }
-
-
         const profile =
-
-            Array.isArray(data)
-
-                ? data[0]
-
-                : data;
+            await database.loadGuest();
 
 
         if (!profile) {
@@ -11721,7 +11484,7 @@ async function prepareStudentLogin() {
     try {
 
         const teacherUser =
-            await signedInTeacherUser();
+            await database.signedInTeacher();
 
 
         if (teacherUser) {
@@ -11737,7 +11500,7 @@ async function prepareStudentLogin() {
 
         else {
 
-            await ensureAnonymousStudentSession();
+            await database.ensureStudentSession();
 
 
             await detectResumeGuestSession();
@@ -11978,37 +11741,10 @@ createGuestButton.addEventListener(
 
         try {
 
-            await createFreshAnonymousSession();
-
-
-            const {
-                data,
-                error
-            } =
-                await sb.rpc(
-
-                    "guest_create_profile",
-
-                    {
-                        p_guest_name:
-                            name
-                    }
-                );
-
-
-            if (error) {
-
-                throw error;
-            }
-
-
             const profile =
-
-                Array.isArray(data)
-
-                    ? data[0]
-
-                    : data;
+                await database.createGuest(
+                    name
+                );
 
 
             if (!profile) {
@@ -12067,28 +11803,8 @@ resumeGuestButton.addEventListener(
 
         try {
 
-            const {
-                data,
-                error
-            } =
-                await sb.rpc(
-                    "guest_current_profile"
-                );
-
-
-            if (error) {
-
-                throw error;
-            }
-
-
             const profile =
-
-                Array.isArray(data)
-
-                    ? data[0]
-
-                    : data;
+                await database.loadGuest();
 
 
             if (!profile) {
@@ -12240,28 +11956,11 @@ async function findStudentNamesForTaskCode() {
 
     try {
 
-        await ensureAnonymousStudentSession();
-
-        const {
-            data,
-            error
-        } =
-            await sb.rpc(
-                "student_list_task_roster",
-                {
-                    p_code:
-                        code
-                }
+        const names =
+            await database.findNamesForTaskCode(
+                code
             );
 
-        if (error) {
-            throw error;
-        }
-
-        const names =
-            Array.isArray(data)
-                ? data
-                : [];
 
         if (
             !names.length
@@ -12390,63 +12089,10 @@ async function loginStudentProfile() {
 
     try {
 
-        await ensureRegisteredStudentSession();
-
-
-        const selectProfile =
-            () =>
-                sb.rpc(
-
-                    "student_select_profile",
-
-                    {
-                        p_student_id:
-                            studentId
-                    }
-                );
-
-
-        let {
-            data,
-            error
-        } =
-            await selectProfile();
-
-
-        if (
-            error?.code === "23503"
-        ) {
-
-            console.warn(
-                "Student sign-in pointed at a deleted user; starting a fresh one.",
-                error
-            );
-
-
-            await createFreshAnonymousSession();
-
-
-            ({
-                data,
-                error
-            } =
-                await selectProfile());
-        }
-
-
-        if (error) {
-
-            throw error;
-        }
-
-
         const profile =
-
-            Array.isArray(data)
-
-                ? data[0]
-
-                : data;
+            await database.signInStudent(
+                studentId
+            );
 
 
         if (!profile) {
@@ -13234,25 +12880,8 @@ const sessionWatcher =
 
 async function checkStillSignedIn() {
 
-    const {
-        data,
-        error
-    } =
-        await sb.rpc(
-            "student_current_profile"
-        );
-
-
-    if (error) {
-
-        throw error;
-    }
-
-
     const me =
-        Array.isArray(data)
-            ? data[0]
-            : data;
+        await database.loadSignedInStudent();
 
 
     if (
@@ -16416,37 +16045,14 @@ teacherLoginButton.addEventListener(
 
         try {
 
-            await sb
-                .auth
-                .signOut();
-
-
-            const {
-                data,
-                error
-            } =
-                await sb
-                    .auth
-                    .signInWithPassword({
-
-                        email:
-                            teacherEmail
-                                .value
-                                .trim(),
-
-                        password:
-                            teacherPassword.value
-                    });
-
-
-            if (error) {
-
-                throw error;
-            }
-
-
             await finishTeacherSignIn(
-                data.user
+                await database.signInTeacher(
+                    teacherEmail
+                        .value
+                        .trim(),
+
+                    teacherPassword.value
+                )
             );
         }
 
@@ -16484,31 +16090,9 @@ async function finishTeacherSignIn(
         user;
 
 
-    const created =
-        await sb
-            .from(
-                "teacher_profiles"
-            )
-            .upsert(
-                {
-                    id:
-                        user.id
-                },
-                {
-                    onConflict:
-                        "id",
-                    ignoreDuplicates:
-                        true
-                }
-            );
-
-
-    if (
-        created.error
-    ) {
-
-        throw created.error;
-    }
+    await database.createTeacherProfile(
+        user.id
+    );
 
 
     currentTeacherName =
@@ -16586,34 +16170,16 @@ async function savedTeacherName(
     user
 ) {
 
-    const {
-        data,
-        error
-    } =
-        await sb
-            .from(
-                "teacher_profiles"
-            )
-            .select(
-                "display_name"
-            )
-            .eq(
-                "id",
-                user.id
-            )
-            .maybeSingle();
-
-
-    if (error) {
-
-        throw error;
-    }
+    const name =
+        await database.loadTeacherName(
+            user.id
+        );
 
 
     return isTeacherName(
-        data?.display_name
+        name
     )
-        ? data.display_name.trim()
+        ? name.trim()
         : null;
 }
 
@@ -16729,27 +16295,10 @@ async function saveTeacherName() {
 
     try {
 
-        const {
-            error
-        } =
-            await sb
-                .from(
-                    "teacher_profiles"
-                )
-                .update({
-                    display_name:
-                        name
-                })
-                .eq(
-                    "id",
-                    currentTeacherUser.id
-                );
-
-
-        if (error) {
-
-            throw error;
-        }
+        await database.saveTeacherName(
+            currentTeacherUser.id,
+            name
+        );
 
 
         currentTeacherName =
@@ -17384,35 +16933,10 @@ teacherGoogleButton.addEventListener(
             );
 
 
-            await sb
-                .auth
-                .signOut();
-
-
-            const {
-                error
-            } =
-                await sb
-                    .auth
-                    .signInWithOAuth({
-                        provider:
-                            "google",
-                        options: {
-                            redirectTo:
-                                window.location.origin +
-                                window.location.pathname,
-                            queryParams: {
-                                prompt:
-                                    "select_account"
-                            }
-                        }
-                    });
-
-
-            if (error) {
-
-                throw error;
-            }
+            await database.signInTeacherWithGoogle(
+                window.location.origin +
+                window.location.pathname
+            );
         }
 
         catch (error) {
@@ -17436,27 +16960,6 @@ teacherGoogleButton.addEventListener(
 );
 
 
-async function signedInTeacherUser() {
-
-    const {
-        data: {
-            session
-        }
-    } =
-        await sb
-            .auth
-            .getSession();
-
-
-    return (
-        session?.user &&
-        !session.user.is_anonymous
-    )
-        ? session.user
-        : null;
-}
-
-
 continueTeacherButton.addEventListener(
     "click",
     async () => {
@@ -17472,7 +16975,7 @@ continueTeacherButton.addEventListener(
         try {
 
             const user =
-                await signedInTeacherUser();
+                await database.signedInTeacher();
 
 
             if (!user) {
@@ -17611,14 +17114,8 @@ async function resumeGoogleTeacherSignIn() {
         returnedHash.get("error");
 
 
-    const {
-        data: {
-            session
-        }
-    } =
-        await sb
-            .auth
-            .getSession();
+    const teacherUser =
+        await database.signedInTeacher();
 
 
     window.history.replaceState(
@@ -17630,8 +17127,7 @@ async function resumeGoogleTeacherSignIn() {
 
 
     if (
-        session?.user &&
-        !session.user.is_anonymous
+        teacherUser
     ) {
 
         startupModal.hidden =
@@ -17641,7 +17137,7 @@ async function resumeGoogleTeacherSignIn() {
         try {
 
             await finishTeacherSignIn(
-                session.user
+                teacherUser
             );
 
 
@@ -17866,9 +17362,7 @@ teacherSignOutButton.addEventListener(
             BACKEND_READY
         ) {
 
-            await sb
-                .auth
-                .signOut();
+            await database.signOutTeacher();
         }
 
 

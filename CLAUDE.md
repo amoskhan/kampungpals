@@ -28,10 +28,11 @@ When you change any script or stylesheet, raise the `?v=` number on **all** of t
 2. `reference-fit.js`
 3. `follow-on.js`
 4. `map-downloads.js`
-5. `app.js`
-6. `map-tools.js`
-7. `revised-map.js`
-8. `tutorial.js`
+5. `database.js`
+6. `app.js`
+7. `map-tools.js`
+8. `revised-map.js`
+9. `tutorial.js`
 
 ## Overrides
 
@@ -78,5 +79,7 @@ These change what `app.js` does without replacing a function, so the test can't 
 ## Adding code
 
 To add to what a function in `app.js` does, edit it to call your code directly. The app is being taken apart one area at a time, and the number of overrides should only go down. The plan is in [docs/specs/safer-changes.md](docs/specs/safer-changes.md), and the reason is in [ADR 0003](docs/adr/0003-take-the-app-apart-gradually.md).
+
+Put new Supabase calls in `js/database.js`, as an action with a plain name that returns the data and throws the error. Sign-in is there already. Older calls elsewhere still use `sb` directly and move over one area at a time.
 
 Put new logic that needs no page in its own file with a `.test.js` file in `tests/`. Follow `js/reference-fit.js`, which both the browser and Node can load.

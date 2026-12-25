@@ -1,0 +1,73 @@
+# Runs every test suite on every pull request.
+#
+# main is meant to accept only pull requests that pass these three jobs. GitHub
+# matches them by name, so renaming one blocks merging until the rule on main is
+# changed too. Don't add path filters: a skipped workflow blocks merging as well.
+name: Tests
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+# A new commit stops the run for the one before it.
+concurrency:
+  group: tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  logic:
+    name: Logic tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node --test
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tests/browser
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/browser/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx playwright test --workers=1 --forbid-only --reporter=list,html --trace=retain-on-failure
+      # To see what went wrong, download this from the run's page on GitHub.
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: playwright-report
+          path: tests/browser/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  database:
+    name: Database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tests/sql
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/sql/package-lock.json
+      - run: npm ci
+      - run: npm test

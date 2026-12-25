@@ -5,7 +5,7 @@ const path = require("node:path");
 const { scriptProblems } = require("./script-rules.js");
 
 // Lower this when you remove an override. Never raise it.
-const OVERRIDE_COUNT = 19;
+const OVERRIDE_COUNT = 13;
 
 const ROOT = path.join(__dirname, "..");
 const read = file => fs.readFileSync(path.join(ROOT, file), "utf8");

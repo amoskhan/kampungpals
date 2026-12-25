@@ -2623,6 +2623,11 @@ function applyStudentEditLockUI() {
                 true;
 
 
+            // A Revised Map has words of its own.
+            revisedMaps.showLockBanner();
+
+
+
             return;
         }
 
@@ -8410,7 +8415,9 @@ submitButton.addEventListener(
 
         if (
             !confirm(
-                "Hand in your map to your teacher?\n\nYou won't be able to change it afterwards."
+                revisedMaps.isRevisedMap()
+                    ? "Submit your corrected work to your teacher?\n\nYou won't be able to change Submission 2 afterwards."
+                    : "Hand in your map to your teacher?\n\nYou won't be able to change it afterwards."
             )
         ) {
 
@@ -11454,7 +11461,7 @@ async function openGuestProfile(
         signInTaskCode
     ) {
 
-        await window.oeOpenTaskFolderFromCode(
+        await revisedMaps.openTaskFolderFromCode(
             signInTaskCode
         );
 
@@ -11977,7 +11984,7 @@ async function loginStudentProfile() {
             true;
 
 
-        await window.oeOpenTaskFolderFromCode(
+        await revisedMaps.openTaskFolderFromCode(
             signInTaskCode
         );
     }
@@ -13948,6 +13955,10 @@ async function loadStudentProjectHistory() {
         `<p class="helper-text">Loading projects…</p>`;
 
 
+    revisedMaps.syncTaskFolder();
+
+
+
     try {
 
         currentStudentProjects =
@@ -13988,201 +13999,113 @@ async function fetchStudentProjects() {
         );
 
 
-    return Promise.all(
+    return revisedMaps.addRevisionInfo(
 
-        projects.map(
+        await Promise.all(
 
-            async project => ({
+            projects.map(
 
-                ...project,
+                async project => ({
 
-                teacher_review_snapshot:
-                    await getProjectReviewSnapshot(
-                        project
-                    )
-            })
+                    ...project,
+
+                    teacher_review_snapshot:
+                        await getProjectReviewSnapshot(
+                            project
+                        )
+                })
+            )
         )
     );
 }
 
 
+// The maps in the open Task folder. With no folder open, none are shown.
 function renderStudentProjectHistory(
     highlightedProjectIds = new Set()
 ) {
 
-    studentProjectsList.innerHTML =
-        "";
+    const projects =
+        revisedMaps.showTaskFolder();
 
 
     if (
-        !currentStudentProjects.length
+        !projects.length
     ) {
-
-        studentProjectsList.innerHTML =
-            `
-<p class="helper-text">
-No projects yet. Enter a task code to start.
-</p>
-`;
 
         return;
     }
 
 
-    currentStudentProjects.forEach(
+    studentProjectsList.replaceChildren(
 
-        project => {
+        ...projects.map(
 
-            const button =
-                document.createElement(
-                    "button"
+            project => {
+
+                const button =
+                    document.createElement(
+                        "button"
+                    );
+
+
+                button.type =
+                    "button";
+
+                button.className =
+                    "student-project-card";
+
+                button.classList.toggle(
+
+                    "student-project-card-updated",
+
+                    highlightedProjectIds.has(
+                        project.submission_id
+                    )
                 );
 
 
-            button.type =
-                "button";
+                const title =
+                    revisedMaps.versionOf(project) >= 2
+                        ? "Correction"
+                        : "First Submission";
 
-
-            button.className =
-                "student-project-card";
-
-
-            if (
-                highlightedProjectIds.has(
-                    project.submission_id
-                )
-            ) {
-
-                button.classList.add(
-                    "student-project-card-updated"
-                );
-            }
-
-
-            const members =
-
-                Array.isArray(
-                    project.group_members
-                )
-
-                    ? project.group_members
-                        .map(
-                            member =>
-                                member.student_name
-                        )
-                        .filter(Boolean)
-
-                    : [];
-
-
-            const hasReview =
-                Boolean(
+                const badge =
                     project.teacher_review_snapshot
-                );
+                        ? '<span class="teacher-review-badge">Marked</span>'
+                        : '<span class="student-project-status">Not marked yet</span>';
 
 
-            button.innerHTML =
-                `
+                button.innerHTML =
+                    `
 <div class="student-project-card-head">
 
 <div>
-
-<strong>
-${escapeHtml(
-                    project.task_title ||
-                    "Mapping Activity"
-                )}
-</strong>
-
-<div class="student-project-meta">
-Last activity
-${
-                    project.updated_at
-
-                        ? new Date(
-                            project.updated_at
-                        ).toLocaleString()
-
-                        : "—"
-                }
-</div>
-
+<strong>${title}</strong>
 </div>
 
 <div class="student-project-badges">
-
-${
-                    hasReview
-
-                        ? `
-<span class="teacher-review-badge">
-Marked
-</span>
-`
-
-                        : ""
-                }
-
-<span class="student-project-status ${
-                    projectAccess({
-                        status: project.status,
-                        hasReview
-                    }).className
-                        ? "submitted"
-                        : ""
-                }">
-${escapeHtml(
-                    projectAccess({
-                        status: project.status,
-                        hasReview
-                    }).statusWord
-                )}
-</span>
-
-</div>
+${badge}
 </div>
 
-<div class="student-project-members">
-${
-                    members.length > 1
-
-                        ? `Group: ${escapeHtml(
-                            members.join(" · ")
-                        )}`
-
-                        : "Individual project"
-                }
 </div>
-
-${
-                    hasReview
-
-                        ? `
-<div class="student-project-review-note">
-Teacher feedback available — open to view your marked work.
-</div>
-`
-
-                        : ""
-                }
 `;
 
 
-            button.addEventListener(
+                button.addEventListener(
 
-                "click",
+                    "click",
 
-                () =>
-                    loadStudentProject(
-                        project.submission_id
-                    )
-            );
+                    () =>
+                        loadStudentProject(
+                            project.submission_id
+                        )
+                );
 
 
-            studentProjectsList.appendChild(
-                button
-            );
-        }
+                return button;
+            }
+        )
     );
 }
 
@@ -14581,6 +14504,20 @@ async function loadStudentProject(
     submissionId
 ) {
 
+    revisedMaps.projectIsOpening();
+
+    await openStudentProject(
+        submissionId
+    );
+
+    await revisedMaps.projectHasOpened();
+}
+
+
+async function openStudentProject(
+    submissionId
+) {
+
     if (
 
         !hasCurrentLearnerIdentity() ||
@@ -14939,6 +14876,7 @@ async function loadStudentProject(
 
         studentProfilePage.hidden =
             false;
+
 
 
         studentWorkspace.hidden =
@@ -22634,6 +22572,9 @@ async function openSubmissionReview(
         fromGallery = false
     } = {}
 ) {
+
+    revisedMaps.hideQuickMyProjectsButton();
+
 
     let data;
 

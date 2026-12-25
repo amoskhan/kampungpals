@@ -1,6 +1,6 @@
 # Spec: Safer changes to the app
 
-Status: agreed, steps 1 (safety net) and 2 (App Tutorial) built, step 3 (database calls) started with sign-in · No database changes · Tracked in [issue #45](https://github.com/amoskhan/kampungpals/issues/45)
+Status: agreed, steps 1 (safety net) and 2 (App Tutorial) built, step 3 (database calls) started with sign-in, Classes and Rosters · No database changes · Tracked in [issue #45](https://github.com/amoskhan/kampungpals/issues/45)
 
 ## Problem Statement
 

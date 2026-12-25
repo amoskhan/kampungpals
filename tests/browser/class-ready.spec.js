@@ -155,3 +155,16 @@ test("a handed-in Revised Map needn't be Reviewed, but a started one must be han
     await page.getByRole("button", { name: "Hand in all (1 map)" }).click();
     await expect(create).toBeEnabled();
 });
+
+test("the Follow-on Task waits when a Class's Roster can't be loaded", async ({ page }) => {
+    await openApp(page, setUpClass);
+    await signInAsTeacher(page);
+    await page.evaluate(async () => {
+        await selectTeacherTask(window.fakeSupabase.tables.tasks[0]);
+        window.fakeSupabase.errors.students = { message: "The database is down" };
+    });
+    await page.click("#createFollowOnButton");
+
+    await expect(page.locator("#followOnHandIn")).toContainText("Couldn’t check who has handed in.");
+    await expect(page.locator("#confirmFollowOnButton")).toBeDisabled();
+});

@@ -1,6 +1,7 @@
 /*
-Database: every sign-in call the app makes to Supabase. The rest of the
-app's calls are moving here one area at a time (docs/specs/safer-changes.md).
+Database: every call the app makes to Supabase for signing in, Classes and
+Rosters. The rest are moving here one area at a time
+(docs/specs/safer-changes.md).
 Until they have, app.js and revised-map.js also use sb directly.
 
 Each action in database returns plain data, and throws the error if a call
@@ -231,6 +232,173 @@ const database = (() => {
         );
     }
 
+    /* ---------- Classes ---------- */
+
+    // The Teacher's Classes, without archived ones.
+    async function loadClasses() {
+        return dataFrom(
+            await sb
+                .from("classes")
+                .select("*")
+                .eq("active", true)
+                .order("class_name", { ascending: true })
+        ) || [];
+    }
+
+    // The Teacher's archived Class with this name, or null.
+    async function findArchivedClass(teacherId, name) {
+        return dataFrom(
+            await sb
+                .from("classes")
+                .select("*")
+                .eq("teacher_id", teacherId)
+                .eq("class_name", name)
+                .eq("active", false)
+                .maybeSingle()
+        );
+    }
+
+    // Throws an error with code 23505 if the Teacher has used the name before,
+    // even for an archived Class. So does renameClass.
+    async function createClass(teacherId, name) {
+        return dataFrom(
+            await sb
+                .from("classes")
+                .insert({
+                    teacher_id: teacherId,
+                    class_name: name,
+                    active: true
+                })
+                .select()
+                .single()
+        );
+    }
+
+    async function renameClass(classId, name) {
+        return dataFrom(
+            await sb
+                .from("classes")
+                .update({ class_name: name })
+                .eq("id", classId)
+                .select()
+                .single()
+        );
+    }
+
+    async function setClassActive(classId, active) {
+        dataFrom(
+            await sb
+                .from("classes")
+                .update({ active })
+                .eq("id", classId)
+        );
+    }
+
+    const archiveClass = classId => setClassActive(classId, false);
+    const restoreClass = classId => setClassActive(classId, true);
+
+    // Returns false if nothing was deleted, such as when the Teacher no longer
+    // has access to the Class.
+    async function deleteClass(classId) {
+        const deleted = dataFrom(
+            await sb
+                .from("classes")
+                .delete()
+                .eq("id", classId)
+                .select("id")
+        );
+
+        return Boolean(deleted?.length);
+    }
+
+    /* ---------- Rosters ---------- */
+
+    // A Class's Roster, by register number and then name.
+    async function loadRoster(classId) {
+        return dataFrom(
+            await sb
+                .from("students")
+                .select("*")
+                .eq("class_id", classId)
+                .eq("active", true)
+                .order("register_no", { ascending: true, nullsFirst: false })
+                .order("student_name", { ascending: true })
+        ) || [];
+    }
+
+    // Everyone on the Rosters of these Classes, in no particular order.
+    async function loadStudents(classIds) {
+        return dataFrom(
+            await sb
+                .from("students")
+                .select("id,student_name,class_id,register_no")
+                .in("class_id", classIds)
+                .eq("active", true)
+        ) || [];
+    }
+
+    // Everyone who has ever been on a Class's Roster. Removed students have
+    // active set to false.
+    async function loadEveryStudent(classId) {
+        return dataFrom(
+            await sb
+                .from("students")
+                .select("id,student_name,register_no,active")
+                .eq("class_id", classId)
+        ) || [];
+    }
+
+    // The student with this name in a Class, removed or not, or null.
+    async function findStudentByName(classId, name) {
+        return dataFrom(
+            await sb
+                .from("students")
+                .select("*")
+                .eq("class_id", classId)
+                .eq("student_name", name)
+                .maybeSingle()
+        );
+    }
+
+    async function addStudents(students) {
+        dataFrom(await sb.from("students").insert(students));
+    }
+
+    // Takes a student off the Roster, keeping their record and their maps.
+    async function removeStudent(studentId) {
+        dataFrom(
+            await sb
+                .from("students")
+                .update({ active: false })
+                .eq("id", studentId)
+        );
+    }
+
+    async function restoreStudents(studentIds) {
+        dataFrom(
+            await sb
+                .from("students")
+                .update({ active: true })
+                .in("id", studentIds)
+        );
+    }
+
+    async function clearRegisterNumber(studentId) {
+        dataFrom(
+            await sb
+                .from("students")
+                .update({ register_no: null })
+                .eq("id", studentId)
+        );
+    }
+
+    // The Roster of the signed-in student's own Class.
+    async function loadClassmates(classId) {
+        return dataFrom(
+            await sb.rpc("student_list_roster", { p_class_id: classId })
+        ) || [];
+    }
+
     return {
         signedInTeacher,
         signInTeacher,
@@ -244,6 +412,22 @@ const database = (() => {
         signInStudent,
         loadSignedInStudent,
         loadGuest,
-        createGuest
+        createGuest,
+        loadClasses,
+        findArchivedClass,
+        createClass,
+        renameClass,
+        archiveClass,
+        restoreClass,
+        deleteClass,
+        loadRoster,
+        loadStudents,
+        loadEveryStudent,
+        findStudentByName,
+        addStudents,
+        removeStudent,
+        restoreStudents,
+        clearRegisterNumber,
+        loadClassmates
     };
 })();

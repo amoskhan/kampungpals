@@ -71,7 +71,7 @@ npm test
 
 ### Browser tests
 
-`tests/browser/` runs the real app in Chromium with Supabase replaced by an in-memory fake (`fake-supabase.js`), so nothing touches real data. They cover the Task editor, opening a Task, Reviews, Revised Maps, Follow-on Tasks and getting a Class ready for one. Set them up once, then run them:
+`tests/browser/` runs the real app in Chromium with Supabase replaced by an in-memory fake (`fake-supabase.js`), so nothing touches real data. They cover the App Tutorial, the Task editor, opening a Task, Reviews, Revised Maps, Follow-on Tasks and getting a Class ready for one. Set them up once, then run them:
 
 ```sh
 cd tests/browser
@@ -113,7 +113,7 @@ kampungpals/
 └── GLOSSARY.md             # what the app's words mean
 ```
 
-`map-tools.js`, `revised-map.js` and `tutorial.js` change some functions from `app.js` as they load, so the order in `index.html` matters. [CLAUDE.md](CLAUDE.md#overrides) lists every one.
+`map-tools.js` and `revised-map.js` change some functions from `app.js` as they load, so the order in `index.html` matters. [CLAUDE.md](CLAUDE.md#overrides) lists every one.
 
 ## Publishing
 

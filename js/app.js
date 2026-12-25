@@ -1067,6 +1067,16 @@ let colourBeforeState = null;
 
 let saveTimer = null;
 
+/*
+While the App Tutorial is running, nothing is saved, handed in or
+downloaded. tutorial.js sets both of these. practise("save"), "submit" or
+"download" tells the student that nothing really happened.
+*/
+const appTutorial = {
+    running: false,
+    practise: () => {}
+};
+
 
 // Gallery: the Task it shows, or null when it is closed.
 let galleryTaskId =
@@ -2189,6 +2199,10 @@ function loadMapData(
 
 function saveLocalBackup() {
 
+    if (appTutorial.running) {
+        return;
+    }
+
     try {
 
         localStorage.setItem(
@@ -2219,6 +2233,10 @@ function saveLocalBackup() {
 
 
 function scheduleSave() {
+
+    if (appTutorial.running) {
+        return;
+    }
 
     clearTimeout(
         saveTimer
@@ -2261,6 +2279,11 @@ function scheduleSave() {
 async function saveStudentMap(
     showMessage = true
 ) {
+
+    if (appTutorial.running) {
+        appTutorial.practise("save");
+        return;
+    }
 
     if (
         appMode !== "student"
@@ -2459,6 +2482,11 @@ async function saveStudentMap(
 
 
 async function submitToTeacher() {
+
+    if (appTutorial.running) {
+        appTutorial.practise("submit");
+        return;
+    }
 
     if (
 
@@ -26352,6 +26380,11 @@ function saveFile(
 }
 
 async function downloadMapPNG() {
+    if (appTutorial.running) {
+        appTutorial.practise("download");
+        return;
+    }
+
     try {
         saveFile(
             await renderMapImage(

@@ -71,7 +71,7 @@ npm test
 
 ### Browser tests
 
-`tests/browser/` runs the real app in Chromium with Supabase replaced by an in-memory fake (`fake-supabase.js`), so nothing touches real data. They cover signing in, the App Tutorial, the Task editor, opening a Task, Reviews, Revised Maps, Follow-on Tasks and getting a Class ready for one. Set them up once, then run them:
+`tests/browser/` runs the real app in Chromium with Supabase replaced by an in-memory fake (`fake-supabase.js`), so nothing touches real data. They cover signing in, entering a Task Code, the App Tutorial, the Task editor, opening a Task, Reviews, Revised Maps, Follow-on Tasks and getting a Class ready for one. Set them up once, then run them:
 
 ```sh
 cd tests/browser

@@ -266,111 +266,6 @@
         }
     }
 
-    function syncStartupStudentButtonLabel() {
-
-        if (
-            !studentLoginButton
-        ) {
-
-            return;
-        }
-
-        const currentText =
-            String(
-                studentLoginButton.textContent ||
-                ""
-            )
-                .trim();
-
-        if (
-            currentText === "Checking…" ||
-            currentText === "Opening…"
-        ) {
-
-            return;
-        }
-
-        studentLoginButton.textContent =
-            pendingSignInTaskCode
-                ? "Continue"
-                : "Student Log In";
-    }
-
-    function syncStartupTeacherLinkLabel() {
-
-        if (
-            !startupTeacherLink
-        ) {
-
-            return;
-        }
-
-        startupTeacherLink.textContent =
-            continueTeacherStep?.hidden
-                ? "Teacher Log In"
-                : "Teacher Portal";
-    }
-
-    const originalShowStartupCodeStep =
-        showStartupCodeStep;
-
-    showStartupCodeStep =
-        function (
-            ...args
-        ) {
-
-            const result =
-                originalShowStartupCodeStep(
-                    ...args
-                );
-
-            syncStartupStudentButtonLabel();
-            syncStartupTeacherLinkLabel();
-
-            return result;
-        };
-
-    const originalPrepareStudentLogin =
-        prepareStudentLogin;
-
-    prepareStudentLogin =
-        async function (
-            ...args
-        ) {
-
-            const result =
-                await originalPrepareStudentLogin(
-                    ...args
-                );
-
-            syncStartupStudentButtonLabel();
-            syncStartupTeacherLinkLabel();
-
-            return result;
-        };
-
-    const originalFindStudentNamesForTaskCode =
-        findStudentNamesForTaskCode;
-
-    findStudentNamesForTaskCode =
-        async function (
-            ...args
-        ) {
-
-            const result =
-                await originalFindStudentNamesForTaskCode(
-                    ...args
-                );
-
-            syncStartupStudentButtonLabel();
-            syncStartupTeacherLinkLabel();
-
-            return result;
-        };
-
-    syncStartupStudentButtonLabel();
-    syncStartupTeacherLinkLabel();
-
     /* =========================================================
 
        PROFILE / TASK FOLDER ELEMENTS
@@ -2720,41 +2615,9 @@ Not marked yet
 
        TASK-CODE GATE
 
-       Replace the original input/button DOM nodes so all old
-       app.js click / Enter listeners are physically removed from
-       the controls the student is using.
-
+       The one place a Task Code goes, whether the student has just signed in
+       or typed it on My Projects.
     ========================================================= */
-
-    const originalTaskCodeInput =
-        studentTaskCode;
-
-    const originalTaskCodeButton =
-        openStudentTaskButton;
-
-    const taskCodeInputUI =
-        originalTaskCodeInput.cloneNode(
-            true
-        );
-
-    const taskCodeButtonUI =
-        originalTaskCodeButton.cloneNode(
-            true
-        );
-
-    originalTaskCodeInput.replaceWith(
-        taskCodeInputUI
-    );
-
-    originalTaskCodeButton.replaceWith(
-        taskCodeButtonUI
-    );
-
-    taskCodeInputUI.value =
-        "";
-
-    taskCodeButtonUI.textContent =
-        "Continue";
 
     async function lookupTaskForCode(
         code
@@ -2837,7 +2700,7 @@ Not marked yet
         }
 
         const code =
-            taskCodeInputUI
+            studentTaskCode
                 .value
                 .trim()
                 .toUpperCase();
@@ -2858,17 +2721,13 @@ Not marked yet
             return;
         }
 
-        taskCodeButtonUI.disabled =
+        openStudentTaskButton.disabled =
             true;
 
-        taskCodeInputUI.disabled =
+        studentTaskCode.disabled =
             true;
 
-        const oldText =
-            taskCodeButtonUI
-                .textContent;
-
-        taskCodeButtonUI.textContent =
+        openStudentTaskButton.textContent =
             "Checking…";
 
         try {
@@ -2920,10 +2779,9 @@ Not marked yet
                 "Opening this Task…"
             );
 
-            originalTaskCodeInput.value =
-                code;
-
-            await openTaskFromCode();
+            await openTaskFromCode(
+                code
+            );
 
             /*
             The code box, where openTaskFromCode shows its errors, is
@@ -2960,14 +2818,13 @@ Not marked yet
 
         finally {
 
-            taskCodeButtonUI.disabled =
+            openStudentTaskButton.disabled =
                 false;
 
-            taskCodeInputUI.disabled =
+            studentTaskCode.disabled =
                 false;
 
-            taskCodeButtonUI.textContent =
-                oldText ||
+            openStudentTaskButton.textContent =
                 "Continue";
         }
     }
@@ -2997,26 +2854,21 @@ Not marked yet
                 return;
             }
 
-            taskCodeInputUI.value =
-                normalizedCode;
-
-            // Keep the detached original node in sync because the base
-            // first-attempt flow still reads it when creating Submission 1.
-            originalTaskCodeInput.value =
+            studentTaskCode.value =
                 normalizedCode;
 
             await routeTaskCodeFromGate();
         };
 
-    taskCodeButtonUI.addEventListener(
+    openStudentTaskButton.addEventListener(
         "click",
         () =>
             window.oeOpenTaskFolderFromCode(
-                taskCodeInputUI.value
+                studentTaskCode.value
             )
     );
 
-    taskCodeInputUI.addEventListener(
+    studentTaskCode.addEventListener(
         "keydown",
         event => {
 
@@ -3031,7 +2883,7 @@ Not marked yet
             event.preventDefault();
 
             window.oeOpenTaskFolderFromCode(
-                taskCodeInputUI.value
+                studentTaskCode.value
             );
         }
     );
@@ -3051,13 +2903,13 @@ Not marked yet
 
             lockTaskFolders();
 
-            taskCodeInputUI.value =
+            studentTaskCode.value =
                 "";
 
             studentTaskError.hidden =
                 true;
 
-            taskCodeInputUI.focus();
+            studentTaskCode.focus();
         }
     );
 
@@ -3081,7 +2933,7 @@ Not marked yet
 
                 lockTaskFolders();
 
-                taskCodeInputUI.value =
+                studentTaskCode.value =
                     "";
             }
         }
@@ -3257,7 +3109,7 @@ Not marked yet
             activeTaskScope =
                 null;
 
-            taskCodeInputUI.value =
+            studentTaskCode.value =
                 "";
 
             hideQuickMyProjectsButton();

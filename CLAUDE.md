@@ -52,9 +52,6 @@ Each of these functions is declared in `app.js` and replaced as the scripts load
 | `applyReviewMarkingState` | `map-tools.js` | Yes |
 | `applyStudentReviewSnapshot` | `map-tools.js`, `revised-map.js` | Yes |
 | `resetStudentReviewState` | `map-tools.js`, `revised-map.js` | Yes |
-| `showStartupCodeStep` | `revised-map.js` | Yes |
-| `prepareStudentLogin` | `revised-map.js` | Yes |
-| `findStudentNamesForTaskCode` | `revised-map.js` | Yes |
 | `loadStudentProject` | `revised-map.js`, `revised-map.js` | Yes |
 | `openSubmissionReview` | `revised-map.js` | Yes |
 | `fetchStudentProjects` | `revised-map.js` | Yes |
@@ -68,7 +65,6 @@ Each of these functions is declared in `app.js` and replaced as the scripts load
 
 These change what `app.js` does without replacing a function, so the test can't see them. Keep this list up to date by hand.
 
-- **Task Code box and button:** `revised-map.js` swaps both for copies, so listeners added to them in `app.js` never run.
 - **Handing in a Revised Map:** `revised-map.js` catches the click on the hand-in button and stops `app.js` from seeing it.
 - **Clear Ink on a Review:** `map-tools.js` puts its own button in place of the one in `index.html`, so the listener in `app.js` never runs. The new button keeps point comments.
 - **App Tutorial buttons:** while it runs, `tutorial.js` catches clicks on Save Now, hand in, download, My Projects and Clear Entire Map before `app.js` does.

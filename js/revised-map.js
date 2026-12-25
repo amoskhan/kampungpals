@@ -1,4 +1,8 @@
-(() => {
+/*
+Revised Maps and the Task folder on My Projects. app.js calls the actions
+returned at the end.
+*/
+const revisedMaps = (() => {
 
     "use strict";
 
@@ -1959,88 +1963,49 @@ Enter a task code above to open a task.
 
     /* =========================================================
 
-       SUBMISSION 2 CONFIRMATION
+       OPENING A PROJECT
 
     ========================================================= */
 
-    submitButton.addEventListener(
-        "click",
-        event => {
+    // Forgets the map that was open before.
+    function projectIsOpening() {
 
-            if (
-                appMode !== "student" ||
-                !isCorrectionProject()
-            ) {
+        hideQuickMyProjectsButton();
 
-                return;
-            }
 
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            closeFlyouts();
+        delete taskMembers
+            .dataset
+            .correctionBaseText;
 
-            if (
-                !confirm(
-                    "Submit your corrected work to your teacher?\n\n" +
-                    "You won't be able to change Submission 2 afterwards."
-                )
-            ) {
 
-                return;
-            }
+        currentRevisionInfo =
+            null;
 
-            submitToTeacher();
-        },
-        true
-    );
+        parentReviewForCorrections =
+            null;
 
-    /* =========================================================
+        correctionUiRequest +=
+            1;
+    }
 
-       PROJECT LOAD WRAPPER
 
-    ========================================================= */
+    async function projectHasOpened() {
 
-    const originalLoadStudentProject =
-        loadStudentProject;
+        if (
 
-    loadStudentProject =
-        async function (
-            ...args
+            currentSubmission?.id &&
+
+            appMode === "student"
+
         ) {
 
-            if (
-                taskMembers
-            ) {
+            await refreshCurrentCorrectionsUI();
+        }
 
-                delete taskMembers
-                    .dataset
-                    .correctionBaseText;
-            }
 
-            currentRevisionInfo =
-                null;
+        showQuickMyProjectsButton();
+    }
 
-            parentReviewForCorrections =
-                null;
-
-            correctionUiRequest +=
-                1;
-
-            const result =
-                await originalLoadStudentProject(
-                    ...args
-                );
-
-            if (
-                currentSubmission?.id &&
-                appMode === "student"
-            ) {
-
-                await refreshCurrentCorrectionsUI();
-            }
-
-            return result;
-        };
 
     /* =========================================================
 
@@ -2123,50 +2088,45 @@ Enter a task code above to open a task.
 
     ========================================================= */
 
-    const originalFetchStudentProjects =
-        fetchStudentProjects;
+    async function addRevisionInfo(
+        projects
+    ) {
 
-    fetchStudentProjects =
-        async function (
-            ...args
-        ) {
+        await Promise.all(
 
-            const projects =
-                await originalFetchStudentProjects(
-                    ...args
-                );
+            projects.map(
 
-            await Promise.all(
-                projects.map(
-                    async project => {
+                async project => {
 
-                        try {
+                    try {
 
-                            project.revision_info =
-                                await fetchRevisionInfo(
-                                    project
-                                        .submission_id
-                                );
-                        }
-
-                        catch (
-                            error
-                        ) {
-
-                            console.warn(
-                                "Could not load project revision badge:",
-                                error
+                        project.revision_info =
+                            await fetchRevisionInfo(
+                                project.submission_id
                             );
-
-                            project.revision_info =
-                                null;
-                        }
                     }
-                )
-            );
 
-            return projects;
-        };
+                    catch (error) {
+
+                        console.warn(
+
+                            "Could not load project revision badge:",
+
+                            error
+                        );
+
+
+                        project.revision_info =
+                            null;
+                    }
+                }
+            )
+        );
+
+
+        return projects;
+    }
+
 
     /* =========================================================
 
@@ -2174,214 +2134,50 @@ Enter a task code above to open a task.
 
     ========================================================= */
 
-    const originalRenderStudentProjectHistory =
-        renderStudentProjectHistory;
-
-    renderStudentProjectHistory =
-        function (
-            ...args
-        ) {
-
-            syncProfileScopeUI();
-
-            if (
-                !activeTaskScope
-            ) {
-
-                studentProjectsList.innerHTML =
-                    `
-
-<p class="helper-text">
-
-Enter a task code above to open a task.
-
-</p>
-
-`;
-
-                return;
-            }
-
-            const allProjects =
-                currentStudentProjects;
-
-            const taskProjects =
-                allProjects
-                    .filter(
-                        projectMatchesActiveTask
-                    )
-                    .sort(
-                        (a, b) => {
-
-                            const av =
-                                integerVersion(
-                                    a
-                                        .revision_info
-                                        ?.submission_number
-                                );
-
-                            const bv =
-                                integerVersion(
-                                    b
-                                        .revision_info
-                                        ?.submission_number
-                                );
-
-                            return av - bv;
-                        }
-                    );
-
-            if (
-                !taskProjects.length
-            ) {
-
-                showFolderMessage(
-                    "No maps for this Task yet."
-                );
-
-                return;
-            }
-
-            currentStudentProjects =
-                taskProjects;
-
-            const result =
-                originalRenderStudentProjectHistory(
-                    ...args
-                );
-
-            currentStudentProjects =
-                allProjects;
-
-            const cards =
-                Array.from(
-                    studentProjectsList
-                        .querySelectorAll(
-                            ".student-project-card"
-                        )
-                );
-
-            cards.forEach(
-                (
-                    card,
-                    index
-                ) => {
-
-                    const project =
-                        taskProjects[
-                            index
-                        ];
-
-                    if (
-                        !project
-                    ) {
-
-                        return;
-                    }
-
-                    const version =
-                        integerVersion(
-                            project
-                                .revision_info
-                                ?.submission_number
-                        );
-
-                    const title =
-                        card.querySelector(
-                            ".student-project-card-head > div:first-child strong"
-                        );
-
-                    if (
-                        title
-                    ) {
-
-                        title.textContent =
-                            version >= 2
-                                ? "Correction"
-                                : "First Submission";
-                    }
-
-                    card
-                        .querySelector(
-                            ".student-project-meta"
-                        )
-                        ?.remove();
-
-                    card
-                        .querySelector(
-                            `.${PREFIX}-student-card-version`
-                        )
-                        ?.remove();
-
-                    card
-                        .querySelector(
-                            ".student-project-members"
-                        )
-                        ?.remove();
-
-                    card
-                        .querySelector(
-                            ".student-project-review-note"
-                        )
-                        ?.remove();
-
-                    const badges =
-                        card.querySelector(
-                            ".student-project-badges"
-                        );
-
-                    if (
-                        badges
-                    ) {
-
-                        const isMarked =
-                            Boolean(
-                                project
-                                    .teacher_review_snapshot
-                            );
-
-                        badges.innerHTML =
-                            isMarked
-                                ? `
-<span class="teacher-review-badge">
-Marked
-</span>
-`
-                                : `
-<span class="student-project-status">
-Not marked yet
-</span>
-`;
-                    }
-                }
+    const projectVersionInList =
+        project =>
+            integerVersion(
+                project
+                    .revision_info
+                    ?.submission_number
             );
 
-            return result;
-        };
 
-    /* =========================================================
+    /*
+    The open Task folder's maps, first map first. When there are none to show,
+    says why on the page and returns an empty list.
+    */
+    function showTaskFolder() {
 
-       CORRECTION-SPECIFIC LOCK BANNER
+        syncProfileScopeUI();
 
-    ========================================================= */
 
-    const originalApplyStudentEditLockUI =
-        applyStudentEditLockUI;
-
-    applyStudentEditLockUI =
-        function (
-            ...args
-        ) {
-
-            const result =
-                originalApplyStudentEditLockUI(
-                    ...args
+        const projects =
+            scopedProjects()
+                .sort(
+                    (a, b) =>
+                        projectVersionInList(a) -
+                        projectVersionInList(b)
                 );
 
-            syncCorrectionLockBanner();
 
-            return result;
-        };
+        if (
+
+            activeTaskScope &&
+
+            !projects.length
+
+        ) {
+
+            showFolderMessage(
+                "No maps for this Task yet."
+            );
+        }
+
+
+        return projects;
+    }
+
 
     /* =========================================================
 
@@ -2610,14 +2406,12 @@ Not marked yet
     }
 
     /*
-     * Public bridge used by app.js after the startup sign-in flow.
      * Existing work must always follow:
      * Task code -> task folder -> pupil chooses a submission.
      */
-    window.oeOpenTaskFolderFromCode =
-        async function (
-            code
-        ) {
+    async function openTaskFolderFromCode(
+        code
+    ) {
 
             const normalizedCode =
                 String(
@@ -2638,12 +2432,12 @@ Not marked yet
                 normalizedCode;
 
             await routeTaskCodeFromGate();
-        };
+    }
 
     openStudentTaskButton.addEventListener(
         "click",
         () =>
-            window.oeOpenTaskFolderFromCode(
+            openTaskFolderFromCode(
                 studentTaskCode.value
             )
     );
@@ -2662,7 +2456,7 @@ Not marked yet
 
             event.preventDefault();
 
-            window.oeOpenTaskFolderFromCode(
+            openTaskFolderFromCode(
                 studentTaskCode.value
             );
         }
@@ -2834,45 +2628,6 @@ Not marked yet
         }
     );
 
-    /*
-    Wrap the CURRENT loadStudentProject function.
-    */
-
-    const previousLoadStudentProjectForQuickBack =
-        loadStudentProject;
-
-    loadStudentProject =
-        async function (
-            ...args
-        ) {
-
-            hideQuickMyProjectsButton();
-
-            const result =
-                await previousLoadStudentProjectForQuickBack(
-                    ...args
-                );
-
-            showQuickMyProjectsButton();
-
-            return result;
-        };
-
-    const previousOpenSubmissionReviewForQuickBack =
-        openSubmissionReview;
-
-    openSubmissionReview =
-        async function (
-            ...args
-        ) {
-
-            hideQuickMyProjectsButton();
-
-            return previousOpenSubmissionReviewForQuickBack(
-                ...args
-            );
-        };
-
     /* =========================================================
 
        PROFILE SAFETY
@@ -2896,36 +2651,31 @@ Not marked yet
         }
     );
 
-    const profileVisibilityObserver =
-        new MutationObserver(
-            () => {
-
-                if (
-                    !studentProfilePage.hidden
-                ) {
-
-                    syncProfileScopeUI();
-                }
-            }
-        );
-
-    profileVisibilityObserver.observe(
-        studentProfilePage,
-        {
-            attributes:
-                true,
-            attributeFilter: [
-                "hidden"
-            ]
-        }
-    );
-
     /*
     Initial state after a fresh page load:
     task-code gate visible; project history locked.
     */
 
     syncProfileScopeUI();
+
     showQuickMyProjectsButton();
+
+
+    return {
+        projectIsOpening,
+        projectHasOpened,
+        isRevisedMap:
+            isCorrectionProject,
+        showLockBanner:
+            syncCorrectionLockBanner,
+        hideQuickMyProjectsButton,
+        openTaskFolderFromCode,
+        syncTaskFolder:
+            syncProfileScopeUI,
+        showTaskFolder,
+        addRevisionInfo,
+        versionOf:
+            projectVersionInList
+    };
 
 })();

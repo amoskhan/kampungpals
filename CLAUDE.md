@@ -52,11 +52,6 @@ Each of these functions is declared in `app.js` and replaced as the scripts load
 | `applyReviewMarkingState` | `map-tools.js` | Yes |
 | `applyStudentReviewSnapshot` | `map-tools.js`, `revised-map.js` | Yes |
 | `resetStudentReviewState` | `map-tools.js`, `revised-map.js` | Yes |
-| `loadStudentProject` | `revised-map.js`, `revised-map.js` | Yes |
-| `openSubmissionReview` | `revised-map.js` | Yes |
-| `fetchStudentProjects` | `revised-map.js` | Yes |
-| `renderStudentProjectHistory` | `revised-map.js` | Only when a Task folder with maps is open |
-| `applyStudentEditLockUI` | `revised-map.js` | Yes |
 | `showUpdatedStudentReview` | `revised-map.js` | Except on a Revised Map |
 
 `tests/script-rules.test.js` fails if this table or the script order is out of date, or if the number of overrides changes.
@@ -65,12 +60,10 @@ Each of these functions is declared in `app.js` and replaced as the scripts load
 
 These change what `app.js` does without replacing a function, so the test can't see them. Keep this list up to date by hand.
 
-- **Handing in a Revised Map:** `revised-map.js` catches the click on the hand-in button and stops `app.js` from seeing it.
 - **Clear Ink on a Review:** `map-tools.js` puts its own button in place of the one in `index.html`, so the listener in `app.js` never runs. The new button keeps point comments.
 - **App Tutorial buttons:** while it runs, `tutorial.js` catches clicks on Save Now, hand in, download, My Projects and Clear Entire Map before `app.js` does.
 - **"Hide map markings" button:** `map-tools.js` watches its label and rewrites "teacher markings" as "map markings".
 - **Save button on a Review:** `map-tools.js` watches its label, rewrites "Save feedback + ink" as "Save review", and changes the status message after saving.
-- **My Projects page:** `revised-map.js` watches for the page being shown and then updates the Task folder.
 
 ## Adding code
 

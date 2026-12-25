@@ -1,6 +1,6 @@
 # Kampung Pals: guide for agents
 
-A live app used by Teachers and students. `js/app.js` is about 26,000 lines.
+A live app used by Teachers and students. `js/app.js` is about 24,000 lines.
 
 Use the words in [GLOSSARY.md](GLOSSARY.md). The README explains how to run the app and its tests.
 
@@ -29,11 +29,12 @@ When you change any script or stylesheet, raise the `?v=` number on **all** of t
 3. `follow-on.js`
 4. `map-downloads.js`
 5. `database.js`
-6. `app.js`
-7. `review.js`
-8. `map-tools.js`
-9. `revised-map.js`
-10. `tutorial.js`
+6. `map-state.js`
+7. `app.js`
+8. `review.js`
+9. `map-tools.js`
+10. `revised-map.js`
+11. `tutorial.js`
 
 ## No overrides
 
@@ -46,5 +47,7 @@ A script must never replace a function that another script declares. `tests/scri
 To add to what a function in `app.js` does, edit it to call your code directly. The app is being taken apart one area at a time. The plan is in [docs/specs/safer-changes.md](docs/specs/safer-changes.md), and the reason is in [ADR 0003](docs/adr/0003-take-the-app-apart-gradually.md).
 
 Every Supabase call goes in `js/database.js`, as an action with a plain name that returns the data and throws the error. A test fails if any other script uses `sb`.
+
+The open map belongs to `js/map-state.js`: its Landmarks, Routes and Hazards, what is selected, the tool in use, and undo. Read it from `mapState`, and change it with `mapState.change(() => mapState.update(...))`, which also records the undo step, redraws and saves. Its items are frozen, so `shape.name = ...` does nothing. After a change, find the item again, because the one you hold is out of date.
 
 Put new logic that needs no page in its own file with a `.test.js` file in `tests/`. Follow `js/reference-fit.js`, which both the browser and Node can load.

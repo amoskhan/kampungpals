@@ -96,15 +96,15 @@ const mapTools = (() => {
 
 
     const selectedShape = () =>
-        getSelectedShape();
+        mapState.selectedShape;
 
 
     const selectedRoute = () =>
-        getSelectedRoute();
+        mapState.selectedRoute;
 
 
     const selectedHazard = () =>
-        getSelectedHazard();
+        mapState.selectedHazard;
 
 
     const routeToolAllowed = (
@@ -992,17 +992,15 @@ const mapTools = (() => {
         }
 
 
-        const before =
-            captureMapState();
-
-        const copy =
-            deepClone(
-                clipboardItem.data
-            );
-
-
         clipboardPasteCount +=
             1;
+
+
+        const {
+            kind,
+            data
+        } =
+            clipboardItem;
 
 
         const offset =
@@ -1013,153 +1011,69 @@ const mapTools = (() => {
             );
 
 
-        if (
-            clipboardItem.kind ===
-            "shape"
-        ) {
-            copy.id =
-                nextShapeId++;
-
-            copy.draft =
-                false;
-
+        const pastedAt = () => {
 
             if (
-                copy.type ===
-                "freehand"
+                kind === "hazard"
             ) {
-                const movement =
-                    constrainPointMovement(
-                        copy.points,
-                        offset,
-                        offset
-                    );
 
-
-                copy.points.forEach(
-                    point => {
-                        point.x +=
-                            movement.dx;
-
-                        point.y +=
-                            movement.dy;
-                    }
-                );
-            }
-
-            else {
-                const movement =
-                    constrainShapeMovement(
-                        copy,
-                        offset,
-                        offset
-                    );
-
-
-                copy.x +=
-                    movement.dx;
-
-                copy.y +=
-                    movement.dy;
+                return {
+                    x:
+                        clamp(
+                            data.x + offset,
+                            0,
+                            CANVAS_WIDTH
+                        ),
+                    y:
+                        clamp(
+                            data.y + offset,
+                            0,
+                            CANVAS_HEIGHT
+                        )
+                };
             }
 
 
-            shapes.push(
-                copy
+            return movedBy(
+                data,
+                data.points
+                    ? constrainPointMovement(
+                        data.points,
+                        offset,
+                        offset
+                    )
+                    : constrainShapeMovement(
+                        data,
+                        offset,
+                        offset
+                    )
             );
+        };
 
 
-            selectedItem = {
-                kind:
-                    "shape",
-                id:
+        mapState.change(
+            () => {
+
+                const copy =
+                    mapState.add(
+                        kind,
+                        {
+                            ...data,
+                            ...pastedAt()
+                        }
+                    );
+
+                mapState.select(
+                    kind,
                     copy.id
-            };
-        }
-
-        else if (
-            clipboardItem.kind ===
-            "route"
-        ) {
-            copy.id =
-                nextRouteId++;
-
-            copy.draft =
-                false;
-
-
-            const movement =
-                constrainPointMovement(
-                    copy.points,
-                    offset,
-                    offset
                 );
 
-
-            copy.points.forEach(
-                point => {
-                    point.x +=
-                        movement.dx;
-
-                    point.y +=
-                        movement.dy;
-                }
-            );
-
-
-            routes.push(
-                copy
-            );
-
-
-            selectedItem = {
-                kind:
-                    "route",
-                id:
-                    copy.id
-            };
-        }
-
-        else {
-            copy.id =
-                nextHazardId++;
-
-            copy.x =
-                clamp(
-                    copy.x + offset,
-                    0,
-                    CANVAS_WIDTH
+                mapState.useTool(
+                    "select"
                 );
-
-            copy.y =
-                clamp(
-                    copy.y + offset,
-                    0,
-                    CANVAS_HEIGHT
-                );
-
-
-            hazards.push(
-                copy
-            );
-
-
-            selectedItem = {
-                kind:
-                    "hazard",
-                id:
-                    copy.id
-            };
-        }
-
-
-        currentTool =
-            "select";
-
-
-        commitHistory(
-            before
+            }
         );
+
 
         closeFlyouts();
 
@@ -1207,9 +1121,6 @@ const mapTools = (() => {
             return;
         }
 
-
-        const before =
-            captureMapState();
 
         const bounds =
             getPointsBounds(
@@ -1319,23 +1230,23 @@ const mapTools = (() => {
         }
 
 
-        route.points =
-            scaled.map(
-                point => ({
-                    x:
-                        point.x + dx,
-
-                    y:
-                        point.y + dy
-                })
-            );
-
-
-        commitHistory(
-            before
+        mapState.change(
+            () =>
+                mapState.update(
+                    "route",
+                    route.id,
+                    movedBy(
+                        {
+                            points:
+                                scaled
+                        },
+                        {
+                            dx,
+                            dy
+                        }
+                    )
+                )
         );
-
-        renderAll();
 
 
         statusBar.textContent =
@@ -1364,10 +1275,6 @@ const mapTools = (() => {
         }
 
 
-        const before =
-            captureMapState();
-
-
         const step =
             route.kind === "road"
                 ? 2
@@ -1384,7 +1291,7 @@ const mapTools = (() => {
                 : 12;
 
 
-        route.width =
+        const width =
             clamp(
                 Number(
                     route.width
@@ -1396,11 +1303,14 @@ const mapTools = (() => {
             );
 
 
-        commitHistory(
-            before
+        mapState.change(
+            () =>
+                mapState.update(
+                    "route",
+                    route.id,
+                    { width }
+                )
         );
-
-        renderAll();
 
 
         statusBar.textContent =
@@ -1464,7 +1374,7 @@ const mapTools = (() => {
     let extensionPoints =
         [];
 
-    let extensionBeforeState =
+    let extensionChange =
         null;
 
 
@@ -1588,7 +1498,7 @@ const mapTools = (() => {
         extensionPoints =
             [];
 
-        extensionBeforeState =
+        extensionChange =
             null;
 
         temporaryLayer.innerHTML =
@@ -1596,11 +1506,10 @@ const mapTools = (() => {
 
 
         if (
-            currentTool ===
+            mapState.tool ===
             "extend-route"
         ) {
-            currentTool =
-                "select";
+            mapState.useTool("select");
 
             canvas.style.cursor =
                 "default";
@@ -1639,8 +1548,7 @@ const mapTools = (() => {
         extendingRouteId =
             route.id;
 
-        currentTool =
-            "extend-route";
+        mapState.useTool("extend-route");
 
         canvas.style.cursor =
             "crosshair";
@@ -1666,7 +1574,7 @@ const mapTools = (() => {
         "pointerdown",
         event => {
             if (
-                currentTool !==
+                mapState.tool !==
                     "extend-route" ||
                 appMode !==
                     "student" ||
@@ -1678,10 +1586,9 @@ const mapTools = (() => {
 
 
             const route =
-                routes.find(
-                    item =>
-                        item.id ===
-                        extendingRouteId
+                mapState.find(
+                    "route",
+                    extendingRouteId
                 );
 
 
@@ -1757,12 +1664,11 @@ const mapTools = (() => {
             ];
 
 
-            extensionBeforeState =
-                captureMapState();
-
-            extensionBeforeState
-                .currentTool =
-                "select";
+            extensionChange =
+                mapState.startChange({
+                    toolAfterUndo:
+                        "select"
+                });
 
 
             extensionActive =
@@ -1784,7 +1690,7 @@ const mapTools = (() => {
         event => {
             if (
                 !extensionActive ||
-                currentTool !==
+                mapState.tool !==
                     "extend-route"
             ) {
                 return;
@@ -1792,10 +1698,9 @@ const mapTools = (() => {
 
 
             const route =
-                routes.find(
-                    item =>
-                        item.id ===
-                        extendingRouteId
+                mapState.find(
+                    "route",
+                    extendingRouteId
                 );
 
 
@@ -1843,7 +1748,7 @@ const mapTools = (() => {
         () => {
             if (
                 !extensionActive ||
-                currentTool !==
+                mapState.tool !==
                     "extend-route"
             ) {
                 return;
@@ -1851,10 +1756,9 @@ const mapTools = (() => {
 
 
             const route =
-                routes.find(
-                    item =>
-                        item.id ===
-                        extendingRouteId
+                mapState.find(
+                    "route",
+                    extendingRouteId
                 );
 
 
@@ -1875,40 +1779,39 @@ const mapTools = (() => {
                     );
 
 
-                route.points =
-                    extendingFromStart
-
-                        ? [
-                            ...extension
-                                .reverse(),
-
-                            ...route.points
-                                .slice(
-                                    1
-                                )
-                        ]
-
-                        : [
-                            ...route.points
-                                .slice(
-                                    0,
-                                    -1
-                                ),
-
-                            ...extension
-                        ];
-
-
-                selectedItem = {
-                    kind:
-                        "route",
-                    id:
-                        route.id
-                };
+                mapState.update(
+                    "route",
+                    route.id,
+                    {
+                        points:
+                            extendingFromStart
+                                ? [
+                                    ...extension
+                                        .reverse(),
+                                    ...route.points
+                                        .slice(
+                                            1
+                                        )
+                                ]
+                                : [
+                                    ...route.points
+                                        .slice(
+                                            0,
+                                            -1
+                                        ),
+                                    ...extension
+                                ]
+                    }
+                );
 
 
-                currentTool =
-                    "select";
+                mapState.select(
+                    "route",
+                    route.id
+                );
+
+
+                mapState.useTool("select");
 
                 canvas.style.cursor =
                     "default";
@@ -1926,12 +1829,10 @@ const mapTools = (() => {
                     false;
 
 
-                commitHistory(
-                    extensionBeforeState
-                );
+                extensionChange.finish();
 
 
-                extensionBeforeState =
+                extensionChange =
                     null;
 
 
@@ -2143,7 +2044,7 @@ const mapTools = (() => {
                     "path",
                     "road"
                 ].includes(
-                    currentTool
+                    mapState.tool
                 )
             );
 
@@ -2151,16 +2052,16 @@ const mapTools = (() => {
             shapeMenuButton.classList.toggle(
                 "active",
                 FIXED_SHAPES.includes(
-                    currentTool
+                    mapState.tool
                 ) ||
-                currentTool ===
+                mapState.tool ===
                     "hazard"
             );
 
 
             transformTool.classList.toggle(
                 "active",
-                currentTool ===
+                mapState.tool ===
                     "transform"
             );
         };
@@ -2178,7 +2079,7 @@ const mapTools = (() => {
                 "Escape"
             ) {
                 if (
-                    currentTool ===
+                    mapState.tool ===
                     "extend-route"
                 ) {
                     cancelRouteExtension(

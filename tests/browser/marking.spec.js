@@ -129,7 +129,7 @@ test.describe("opening a map to mark", () => {
 
         await expect(page.locator("#teacherFeedbackText")).toHaveValue("Add the gate.");
         await expect(page.locator('input[name="reviewVerdict"][value="returned"]')).toBeChecked();
-        expect(await page.evaluate(() => hazards.length)).toBe(1);
+        expect(await page.evaluate(() => mapState.hazards.length)).toBe(1);
     });
 
     for (const call of ["submissions select", "submission_reviews select"]) {
@@ -175,7 +175,7 @@ test.describe("a map still being drawn", () => {
             });
             await refreshDraftForTeacher();
         });
-        expect(await page.evaluate(() => hazards.length)).toBe(0);
+        expect(await page.evaluate(() => mapState.hazards.length)).toBe(0);
         await expect(page.locator("#saveTeacherFeedbackButton")).toBeEnabled();
     });
 

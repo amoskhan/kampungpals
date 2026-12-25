@@ -148,7 +148,7 @@ for (const { who, identity, kind, id } of LEARNERS) {
 
         test("saves what was drawn", async ({ page }) => {
             await open(page);
-            await page.evaluate(() => hazards.push({ id: 1, x: 100, y: 100, name: "Wet floor" }));
+            await page.evaluate(() => mapState.add("hazard", { id: 1, x: 100, y: 100, name: "Wet floor" }));
             const before = (await calls(page, `${kind}_save_project_locked`)).length;
             await page.evaluate(() => saveStudentMap());
 
@@ -156,7 +156,7 @@ for (const { who, identity, kind, id } of LEARNERS) {
             expect(saved).toEqual({
                 p_submission_id: "map-1",
                 ...id,
-                p_map_data: await page.evaluate(() => JSON.parse(JSON.stringify(serialiseMap()))),
+                p_map_data: await page.evaluate(() => JSON.parse(JSON.stringify(mapState.toSave()))),
                 p_submit: false,
                 p_editor_token: await token(page)
             });
@@ -238,7 +238,7 @@ for (const { who, identity, kind, id } of LEARNERS) {
                 });
                 await followEditorMap();
             });
-            expect(await page.evaluate(() => hazards.length)).toBe(1);
+            expect(await page.evaluate(() => mapState.hazards.length)).toBe(1);
 
             await page.evaluate(async () => {
                 window.world.project.status = "submitted";

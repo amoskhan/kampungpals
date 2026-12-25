@@ -1,6 +1,6 @@
 # Spec: Safer changes to the app
 
-Status: agreed, steps 1 to 4 built, step 5 (map state) proposed in [its own spec](map-state.md) · No database changes · Tracked in [issue #45](https://github.com/amoskhan/kampungpals/issues/45)
+Status: agreed, all five steps built · No database changes · Tracked in [issue #45](https://github.com/amoskhan/kampungpals/issues/45)
 
 ## Problem Statement
 
@@ -113,7 +113,7 @@ Overrides that belong to none of these areas, such as those for Task Code sign-i
 
 **Map state**
 
-- This covers Landmarks, Routes, Hazards and undo. The proposed design is in [the map file spec](map-state.md).
+- This covers Landmarks, Routes, Hazards and undo. The design is in [the map file spec](map-state.md).
 
 **Finished means**
 

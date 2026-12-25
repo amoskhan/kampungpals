@@ -47,8 +47,6 @@ const MIN_SHAPE_SIZE = 30;
 const DEFAULT_SHAPE_FILL = "#c7d2df";
 
 const LOCAL_SAVE_KEY = "oeMapMakerLocalV9";
-const MAX_HISTORY = 60;
-
 const LIVE_CHECK_INTERVAL_MS = 10000;
 
 const EDITOR_TOKEN_STORAGE_KEY =
@@ -836,7 +834,6 @@ const annotationPenButton =
     $("annotationPenButton");
 
 
-
 const backToDashboardButton =
     $("backToDashboardButton");
 
@@ -986,34 +983,25 @@ STATE
 let appMode =
     "student";
 
-let currentTool =
-    "select";
-
-let shapes = [];
-
-let routes = [];
+// The open map: its Landmarks, Routes and Hazards, what is selected, the tool
+// in use, and undo. Change it only through mapState: see map-state.js.
+const mapState = createMapState({
+    onChange: () => {
+        renderAll();
+        scheduleSave();
+    }
+});
 
 let annotations = [];
 
-let hazards = [];
-
-let nextShapeId = 1;
-
-let nextRouteId = 1;
-
-let nextHazardId = 1;
 
 // The Hazard the Hazard dialog is for: { x, y } for a new one, or
 // { id } for an existing one being edited. Null when it is closed.
 let pendingHazard = null;
 
-let selectedItem = null;
-
-let pendingDraftId = null;
-
-let pendingRouteId = null;
-
-let draftOriginState = null;
+// Changes that take several moves, each started and not yet finished: naming a
+// new Landmark, dragging or drawing a Route, and choosing a colour.
+let draftChange = null;
 
 let pointerActive = false;
 
@@ -1025,15 +1013,11 @@ let lastMovePoint = null;
 
 let transformAction = null;
 
-let interactionBeforeState = null;
-
-let undoStack = [];
-
-let redoStack = [];
+let interactionChange = null;
 
 let referenceHoldActive = false;
 
-let colourBeforeState = null;
+let colourChange = null;
 
 let saveTimer = null;
 
@@ -1765,182 +1749,20 @@ function createGrid() {
 HISTORY
 ========================================================= */
 
-function captureMapState() {
-
-    return deepClone({
-
-        shapes,
-
-        routes,
-
-        hazards,
-
-        nextShapeId,
-
-        nextRouteId,
-
-        nextHazardId,
-
-        selectedItem,
-
-        pendingDraftId,
-
-        pendingRouteId,
-
-        currentTool
-    });
-}
-
-
-function restoreMapState(
-    state
-) {
-
-    if (!state) {
-        return;
-    }
-
-
-    shapes =
-        deepClone(
-            state.shapes ||
-            []
-        );
-
-
-    routes =
-        deepClone(
-            state.routes ||
-            []
-        );
-
-
-    hazards =
-        deepClone(
-            state.hazards ||
-            []
-        );
-
-
-    nextShapeId =
-        state.nextShapeId ||
-        1;
-
-
-    nextRouteId =
-        state.nextRouteId ||
-        1;
-
-
-    nextHazardId =
-        state.nextHazardId ||
-        1;
-
-
-    selectedItem =
-        state.selectedItem ||
-        null;
-
-
-    pendingDraftId =
-        state.pendingDraftId ??
-        null;
-
-
-    pendingRouteId =
-        state.pendingRouteId ??
-        null;
-
-
-    currentTool =
-        state.currentTool ||
-        "select";
-
-
-    draftOriginState =
-        null;
-
-
-    resetInteractionState();
-
-
-    renderAll();
-
-
-    scheduleSave();
-}
-
-
-function commitHistory(
-    before
-) {
-
-    if (!before) {
-        return;
-    }
-
-
-    const after =
-        captureMapState();
-
-
-    if (
-        stateString(before) ===
-        stateString(after)
-    ) {
-
-        return;
-    }
-
-
-    undoStack.push(
-        deepClone(before)
-    );
-
-
-    if (
-        undoStack.length >
-        MAX_HISTORY
-    ) {
-
-        undoStack.shift();
-    }
-
-
-    redoStack =
-        [];
-
-
-    updateHistoryButtons();
-
-
-    scheduleSave();
-}
-
 
 function performUndo() {
 
-    if (!undoStack.length) {
+    if (!mapState.canUndo) {
         return;
     }
 
 
-    const current =
-        captureMapState();
+    draftChange =
+        null;
 
+    resetInteractionState();
 
-    const previous =
-        undoStack.pop();
-
-
-    redoStack.push(
-        current
-    );
-
-
-    restoreMapState(
-        previous
-    );
+    mapState.undo();
 
 
     statusBar.textContent =
@@ -1950,27 +1772,17 @@ function performUndo() {
 
 function performRedo() {
 
-    if (!redoStack.length) {
+    if (!mapState.canRedo) {
         return;
     }
 
 
-    const current =
-        captureMapState();
+    draftChange =
+        null;
 
+    resetInteractionState();
 
-    const next =
-        redoStack.pop();
-
-
-    undoStack.push(
-        current
-    );
-
-
-    restoreMapState(
-        next
-    );
+    mapState.redo();
 
 
     statusBar.textContent =
@@ -1981,11 +1793,11 @@ function performRedo() {
 function updateHistoryButtons() {
 
     undoButton.disabled =
-        !undoStack.length;
+        !mapState.canUndo;
 
 
     redoButton.disabled =
-        !redoStack.length;
+        !mapState.canRedo;
 }
 
 
@@ -1993,177 +1805,17 @@ function updateHistoryButtons() {
 MAP SAVE / LOAD
 ========================================================= */
 
-function serialiseMap() {
 
-    return {
-
-        version:
-            10,
-
-        shapes:
-            deepClone(
-
-                shapes.filter(
-                    shape =>
-                        !shape.draft
-                )
-            ),
-
-        routes:
-            deepClone(
-
-                routes.filter(
-                    route =>
-                        !route.draft &&
-                        route.kind !== "boundary"
-                )
-            ),
-
-        hazards:
-            deepClone(
-                hazards
-            ),
-
-        nextShapeId,
-
-        nextRouteId,
-
-        nextHazardId,
-
-        // Kept in saved map data for backwards compatibility.
-        // North is now permanently fixed upwards.
-        northAngle:
-            0
-    };
-}
-
-
+// Opens a saved map on the page. This clears the undo steps.
 function loadMapData(
     data
 ) {
 
-    const stored =
-        data ||
-        {};
-
-
-    shapes =
-        Array.isArray(
-            stored.shapes
-        )
-
-            ? deepClone(
-                stored.shapes
-            )
-
-            : [];
-
-
-    routes =
-        Array.isArray(
-            stored.routes
-        )
-
-            ? deepClone(
-
-                stored.routes.filter(
-                    route =>
-                        route.kind !==
-                        "boundary"
-                )
-            )
-
-            : [];
-
-
-    // Maps saved before Hazards existed simply have none.
-    hazards =
-        Array.isArray(
-            stored.hazards
-        )
-
-            ? deepClone(
-                stored.hazards
-            )
-
-            : [];
-
-
-    nextShapeId =
-
-        Number(
-            stored.nextShapeId
-        ) ||
-
-        Math.max(
-            0,
-
-            ...shapes.map(
-                shape =>
-                    Number(shape.id) ||
-                    0
-            )
-        ) +
-
-        1;
-
-
-    nextRouteId =
-
-        Number(
-            stored.nextRouteId
-        ) ||
-
-        Math.max(
-            0,
-
-            ...routes.map(
-                route =>
-                    Number(route.id) ||
-                    0
-            )
-        ) +
-
-        1;
-
-
-    nextHazardId =
-
-        Number(
-            stored.nextHazardId
-        ) ||
-
-        Math.max(
-            0,
-
-            ...hazards.map(
-                hazard =>
-                    Number(hazard.id) ||
-                    0
-            )
-        ) +
-
-        1;
-
-
-    selectedItem =
-        null;
-
-    pendingDraftId =
-        null;
-
-    pendingRouteId =
-        null;
-
-    undoStack =
-        [];
-
-    redoStack =
-        [];
-
+    mapState.open(
+        data
+    );
 
     resetInteractionState();
-
 
     renderAll();
 }
@@ -2190,7 +1842,7 @@ function saveLocalBackup() {
                 studentInfo,
 
                 mapData:
-                    serialiseMap()
+                    mapState.toSave()
             })
         );
     }
@@ -2328,7 +1980,7 @@ async function saveStudentMap(
                 studentId:
                     signedInStudentId(),
                 map:
-                    serialiseMap(),
+                    mapState.toSave(),
                 handIn:
                     false,
                 editorToken:
@@ -2457,7 +2109,7 @@ async function submitToTeacher() {
                 studentId:
                     signedInStudentId(),
                 map:
-                    serialiseMap(),
+                    mapState.toSave(),
                 handIn:
                     true,
                 editorToken:
@@ -2626,7 +2278,6 @@ function applyStudentEditLockUI() {
 
             // A Revised Map has words of its own.
             revisedMaps.showLockBanner();
-
 
 
             return;
@@ -3415,7 +3066,7 @@ function updateToolbarActiveState() {
 
 
     if (
-        currentTool === "select"
+        mapState.tool === "select"
     ) {
 
         selectTool
@@ -3427,7 +3078,7 @@ function updateToolbarActiveState() {
 
     else if (
         FIXED_SHAPES.includes(
-            currentTool
+            mapState.tool
         )
     ) {
 
@@ -3439,7 +3090,7 @@ function updateToolbarActiveState() {
     }
 
     else if (
-        currentTool === "freehand"
+        mapState.tool === "freehand"
     ) {
 
         freehandTool
@@ -3450,7 +3101,7 @@ function updateToolbarActiveState() {
     }
 
     else if (
-        currentTool === "path"
+        mapState.tool === "path"
     ) {
 
         pathMenuButton
@@ -3461,7 +3112,7 @@ function updateToolbarActiveState() {
     }
 
     else if (
-        currentTool === "road"
+        mapState.tool === "road"
     ) {
 
         roadMenuButton
@@ -3472,7 +3123,7 @@ function updateToolbarActiveState() {
     }
 
     else if (
-        currentTool === "hazard"
+        mapState.tool === "hazard"
     ) {
 
         hazardTool
@@ -3483,7 +3134,7 @@ function updateToolbarActiveState() {
     }
 
     else if (
-        currentTool === "transform"
+        mapState.tool === "transform"
     ) {
 
         transformTool
@@ -3505,8 +3156,7 @@ function setTool(
     hideColourPanel();
 
 
-    currentTool =
-        tool;
+    mapState.useTool(tool);
 
 
     if (
@@ -3782,124 +3432,19 @@ startRoadButton.addEventListener(
 DRAFTS
 ========================================================= */
 
-function getPendingDraft() {
-
-    let draft =
-
-        pendingDraftId !== null
-
-            ? shapes.find(
-
-                shape =>
-                    shape.id ===
-                    pendingDraftId &&
-                    shape.draft
-            )
-
-            : null;
-
-
-    if (!draft) {
-
-        draft =
-
-            shapes.findLast
-
-                ? shapes.findLast(
-                    shape =>
-                        shape.draft
-                )
-
-                : [...shapes]
-                    .reverse()
-                    .find(
-                        shape =>
-                            shape.draft
-                    );
-
-
-        pendingDraftId =
-            draft?.id ??
-            null;
-    }
-
-
-    return (
-        draft ||
-        null
-    );
-}
-
-
-function getPendingRoute() {
-
-    let route =
-
-        pendingRouteId !== null
-
-            ? routes.find(
-
-                item =>
-                    item.id ===
-                    pendingRouteId &&
-                    item.draft
-            )
-
-            : null;
-
-
-    if (!route) {
-
-        route =
-
-            routes.findLast
-
-                ? routes.findLast(
-                    item =>
-                        item.draft
-                )
-
-                : [...routes]
-                    .reverse()
-                    .find(
-                        item =>
-                            item.draft
-                    );
-
-
-        pendingRouteId =
-            route?.id ??
-            null;
-    }
-
-
-    return (
-        route ||
-        null
-    );
-}
-
 
 function blockWhileDraftExists() {
 
     const draft =
-        getPendingDraft();
+        mapState.unnamed("shape");
 
 
     if (draft) {
 
-        selectedItem = {
-
-            kind:
-                "shape",
-
-            id:
-                draft.id
-        };
+        mapState.select("shape", draft.id);
 
 
-        currentTool =
-            "transform";
+        mapState.useTool("transform");
 
 
         renderAll();
@@ -3914,7 +3459,7 @@ function blockWhileDraftExists() {
 
 
     if (
-        getPendingRoute()
+        mapState.unnamed("route")
     ) {
 
         statusBar.textContent =
@@ -3946,7 +3491,7 @@ function resetInteractionState() {
     transformAction =
         null;
 
-    interactionBeforeState =
+    interactionChange =
         null;
 
     temporaryLayer.innerHTML =
@@ -4408,76 +3953,6 @@ function getShapeCentre(
 }
 
 
-function getSelectedShape() {
-
-    return (
-
-        selectedItem?.kind === "shape"
-
-    )
-
-        ? shapes.find(
-
-            shape =>
-                shape.id ===
-                selectedItem.id
-
-        ) || null
-
-        : null;
-}
-
-
-function getSelectedRoute() {
-
-    return (
-
-        selectedItem?.kind === "route"
-
-    )
-
-        ? routes.find(
-
-            route =>
-                route.id ===
-                selectedItem.id
-
-        ) || null
-
-        : null;
-}
-
-
-function findHazard(
-    id
-) {
-
-    return hazards.find(
-
-        hazard =>
-            hazard.id ===
-            id
-
-    ) || null;
-}
-
-
-function getSelectedHazard() {
-
-    return (
-
-        selectedItem?.kind === "hazard"
-
-    )
-
-        ? findHazard(
-            selectedItem.id
-        )
-
-        : null;
-}
-
-
 function getVisualBounds(
     shape
 ) {
@@ -4745,22 +4220,43 @@ function constrainPointMovement(
 }
 
 
+// Where an item is after moving it: its points if it has them, or x and y.
+function movedBy(
+    item,
+    {
+        dx,
+        dy
+    }
+) {
+
+    const moved =
+        ({ x, y }) => ({
+            x: x + dx,
+            y: y + dy
+        });
+
+    return item.points
+        ? { points: item.points.map(moved) }
+        : moved(item);
+}
+
+
 function moveSelectedItem(
     dx,
     dy
 ) {
 
-    if (!selectedItem) {
+    if (!mapState.selected) {
         return;
     }
 
 
     if (
-        selectedItem.kind === "hazard"
+        mapState.selected.kind === "hazard"
     ) {
 
         const hazard =
-            getSelectedHazard();
+            mapState.selectedHazard;
 
 
         if (!hazard) {
@@ -4768,20 +4264,24 @@ function moveSelectedItem(
         }
 
 
-        hazard.x =
-            clamp(
-                hazard.x + dx,
-                0,
-                CANVAS_WIDTH
-            );
-
-
-        hazard.y =
-            clamp(
-                hazard.y + dy,
-                0,
-                CANVAS_HEIGHT
-            );
+        mapState.update(
+            "hazard",
+            hazard.id,
+            {
+                x:
+                    clamp(
+                        hazard.x + dx,
+                        0,
+                        CANVAS_WIDTH
+                    ),
+                y:
+                    clamp(
+                        hazard.y + dy,
+                        0,
+                        CANVAS_HEIGHT
+                    )
+            }
+        );
 
 
         return;
@@ -4789,11 +4289,11 @@ function moveSelectedItem(
 
 
     if (
-        selectedItem.kind === "shape"
+        mapState.selected.kind === "shape"
     ) {
 
         const shape =
-            getSelectedShape();
+            mapState.selectedShape;
 
 
         if (!shape) {
@@ -4809,37 +4309,20 @@ function moveSelectedItem(
             );
 
 
-        if (
-            shape.type === "freehand"
-        ) {
-
-            shape.points.forEach(
-
-                point => {
-
-                    point.x +=
-                        movement.dx;
-
-                    point.y +=
-                        movement.dy;
-                }
-            );
-        }
-
-        else {
-
-            shape.x +=
-                movement.dx;
-
-            shape.y +=
-                movement.dy;
-        }
+        mapState.update(
+            "shape",
+            shape.id,
+            movedBy(
+                shape,
+                movement
+            )
+        );
     }
 
     else {
 
         const route =
-            getSelectedRoute();
+            mapState.selectedRoute;
 
 
         if (!route) {
@@ -4855,16 +4338,13 @@ function moveSelectedItem(
             );
 
 
-        route.points.forEach(
-
-            point => {
-
-                point.x +=
-                    movement.dx;
-
-                point.y +=
-                    movement.dy;
-            }
+        mapState.update(
+            "route",
+            route.id,
+            movedBy(
+                route,
+                movement
+            )
         );
     }
 }
@@ -5017,7 +4497,7 @@ function createFreehandDraft() {
             [];
 
 
-        draftOriginState =
+        draftChange =
             null;
 
 
@@ -5025,10 +4505,7 @@ function createFreehandDraft() {
     }
 
 
-    const shape = {
-
-        id:
-            nextShapeId++,
+    const shape = mapState.add("shape", {
 
         type:
             "freehand",
@@ -5055,26 +4532,10 @@ function createFreehandDraft() {
                     ...point
                 })
             )
-    };
+    });
 
 
-    shapes.push(
-        shape
-    );
-
-
-    pendingDraftId =
-        shape.id;
-
-
-    selectedItem = {
-
-        kind:
-            "shape",
-
-        id:
-            shape.id
-    };
+    mapState.select("shape", shape.id);
 
 
     currentPoints =
@@ -5279,7 +4740,7 @@ function finishRoute(
             [];
 
 
-        interactionBeforeState =
+        interactionChange =
             null;
 
 
@@ -5287,10 +4748,7 @@ function finishRoute(
     }
 
 
-    const route = {
-
-        id:
-            nextRouteId++,
+    const route = mapState.add("route", {
 
         kind,
 
@@ -5324,26 +4782,10 @@ function finishRoute(
                     ...point
                 })
             )
-    };
+    });
 
 
-    routes.push(
-        route
-    );
-
-
-    pendingRouteId =
-        route.id;
-
-
-    selectedItem = {
-
-        kind:
-            "route",
-
-        id:
-            route.id
-    };
+    mapState.select("route", route.id);
 
 
     currentPoints =
@@ -5552,7 +4994,7 @@ function beginRotation(
 ) {
 
     const shape =
-        getSelectedShape();
+        mapState.selectedShape;
 
 
     if (!shape) {
@@ -5564,8 +5006,7 @@ function beginRotation(
         !shape.draft
     ) {
 
-        interactionBeforeState =
-            captureMapState();
+        interactionChange = mapState.startChange();
     }
 
 
@@ -5618,7 +5059,7 @@ function beginResize(
 ) {
 
     const shape =
-        getSelectedShape();
+        mapState.selectedShape;
 
 
     if (!shape) {
@@ -5630,8 +5071,7 @@ function beginResize(
         !shape.draft
     ) {
 
-        interactionBeforeState =
-            captureMapState();
+        interactionChange = mapState.startChange();
     }
 
 
@@ -5754,6 +5194,10 @@ function resizeSelectedShape(
         action.originalBounds;
 
 
+    let type =
+        shape.type;
+
+
     let width =
         original.width;
 
@@ -5839,10 +5283,9 @@ function resizeSelectedShape(
         !isCorner &&
 
         shape.type === "square"
-
     ) {
 
-        shape.type =
+        type =
             "rectangle";
     }
 
@@ -5851,10 +5294,9 @@ function resizeSelectedShape(
         !isCorner &&
 
         shape.type === "circle"
-
     ) {
 
-        shape.type =
+        type =
             "oval";
     }
 
@@ -5930,7 +5372,7 @@ function resizeSelectedShape(
             );
 
 
-        shape.points =
+        const points =
             action
                 .originalPoints
                 .map(
@@ -5960,25 +5402,30 @@ function resizeSelectedShape(
                                 ) /
                                 originalHeight
                             ) *
-
                             height
                     })
                 );
+
+        mapState.update(
+            "shape",
+            shape.id,
+            { points }
+        );
     }
 
     else {
 
-        shape.x =
-            x;
-
-        shape.y =
-            y;
-
-        shape.width =
-            width;
-
-        shape.height =
-            height;
+        mapState.update(
+            "shape",
+            shape.id,
+            {
+                type,
+                x,
+                y,
+                width,
+                height
+            }
+        );
     }
 }
 
@@ -5996,11 +5443,9 @@ function performTransform(
 
 
     const shape =
-        shapes.find(
-
-            item =>
-                item.id ===
-                transformAction.shapeId
+        mapState.find(
+            "shape",
+            transformAction.shapeId
         );
 
 
@@ -6018,14 +5463,7 @@ function performTransform(
         "move"
     ) {
 
-        selectedItem = {
-
-            kind:
-                "shape",
-
-            id:
-                shape.id
-        };
+        mapState.select("shape", shape.id);
 
 
         moveSelectedItem(
@@ -6070,15 +5508,18 @@ function performTransform(
             Math.PI;
 
 
-        shape.rotation =
-            normaliseRotation(
-
-                transformAction.startRotation +
-
-                current -
-
-                transformAction.startAngle
-            );
+        mapState.update(
+            "shape",
+            shape.id,
+            {
+                rotation:
+                    normaliseRotation(
+                        transformAction.startRotation +
+                        current -
+                        transformAction.startAngle
+                    )
+            }
+        );
 
 
         renderAll();
@@ -6150,7 +5591,7 @@ canvas.addEventListener(
 
 
         if (
-            currentTool === "transform"
+            mapState.tool === "transform"
         ) {
 
             const done =
@@ -6219,7 +5660,7 @@ canvas.addEventListener(
 
 
                 const draft =
-                    getPendingDraft();
+                    mapState.unnamed("shape");
 
 
                 if (
@@ -6227,14 +5668,7 @@ canvas.addEventListener(
                     id !== draft.id
                 ) {
 
-                    selectedItem = {
-
-                        kind:
-                            "shape",
-
-                        id:
-                            draft.id
-                    };
+                    mapState.select("shape", draft.id);
 
 
                     renderAll();
@@ -6244,17 +5678,11 @@ canvas.addEventListener(
                 }
 
 
-                selectedItem = {
-
-                    kind:
-                        "shape",
-
-                    id
-                };
+                mapState.select("shape", id);
 
 
                 const shape =
-                    getSelectedShape();
+                    mapState.selectedShape;
 
 
                 if (
@@ -6262,8 +5690,7 @@ canvas.addEventListener(
                     !shape.draft
                 ) {
 
-                    interactionBeforeState =
-                        captureMapState();
+                    interactionChange = mapState.startChange();
                 }
 
 
@@ -6293,17 +5720,10 @@ canvas.addEventListener(
 
 
             if (
-                getPendingDraft()
+                mapState.unnamed("shape")
             ) {
 
-                selectedItem = {
-
-                    kind:
-                        "shape",
-
-                    id:
-                        getPendingDraft().id
-                };
+                mapState.select("shape", mapState.unnamed("shape").id);
 
 
                 renderAll();
@@ -6313,8 +5733,7 @@ canvas.addEventListener(
             }
 
 
-            selectedItem =
-                null;
+            mapState.selectNothing();
 
 
             renderAll();
@@ -6325,7 +5744,7 @@ canvas.addEventListener(
 
 
         if (
-            currentTool === "hazard"
+            mapState.tool === "hazard"
         ) {
 
             openHazardModal({
@@ -6343,7 +5762,7 @@ canvas.addEventListener(
 
 
         if (
-            currentTool === "select"
+            mapState.tool === "select"
         ) {
 
             const routeTarget =
@@ -6367,24 +5786,14 @@ canvas.addEventListener(
 
             if (hazardTarget) {
 
-                selectedItem = {
-
-                    kind:
-                        "hazard",
-
-                    id:
-                        Number(
-                            hazardTarget.dataset.hazardId
-                        )
-                };
+                mapState.select("hazard", Number(hazardTarget.dataset.hazardId));
 
 
                 if (
                     allowedTools.move
                 ) {
 
-                    interactionBeforeState =
-                        captureMapState();
+                    interactionChange = mapState.startChange();
 
 
                     pointerActive =
@@ -6414,24 +5823,14 @@ canvas.addEventListener(
                 !allowedTools.hazards_only
             ) {
 
-                selectedItem = {
-
-                    kind:
-                        "route",
-
-                    id:
-                        Number(
-                            routeTarget.dataset.routeId
-                        )
-                };
+                mapState.select("route", Number(routeTarget.dataset.routeId));
 
 
                 if (
                     allowedTools.move
                 ) {
 
-                    interactionBeforeState =
-                        captureMapState();
+                    interactionChange = mapState.startChange();
 
 
                     pointerActive =
@@ -6460,24 +5859,14 @@ canvas.addEventListener(
                 !allowedTools.hazards_only
             ) {
 
-                selectedItem = {
-
-                    kind:
-                        "shape",
-
-                    id:
-                        Number(
-                            shapeTarget.dataset.shapeId
-                        )
-                };
+                mapState.select("shape", Number(shapeTarget.dataset.shapeId));
 
 
                 if (
                     allowedTools.move
                 ) {
 
-                    interactionBeforeState =
-                        captureMapState();
+                    interactionChange = mapState.startChange();
 
 
                     pointerActive =
@@ -6501,8 +5890,7 @@ canvas.addEventListener(
             }
 
 
-            selectedItem =
-                null;
+            mapState.selectNothing();
 
 
             renderAll();
@@ -6514,14 +5902,13 @@ canvas.addEventListener(
 
         if (
 
-            currentTool === "path" ||
+            mapState.tool === "path" ||
 
-            currentTool === "road"
+            mapState.tool === "road"
 
         ) {
 
-            interactionBeforeState =
-                captureMapState();
+            interactionChange = mapState.startChange();
 
 
             pointerActive =
@@ -6543,11 +5930,10 @@ canvas.addEventListener(
 
 
         if (
-            currentTool === "freehand"
+            mapState.tool === "freehand"
         ) {
 
-            draftOriginState =
-                captureMapState();
+            draftChange = mapState.startChange();
 
 
             pointerActive =
@@ -6570,12 +5956,11 @@ canvas.addEventListener(
 
         if (
             FIXED_SHAPES.includes(
-                currentTool
+                mapState.tool
             )
         ) {
 
-            draftOriginState =
-                captureMapState();
+            draftChange = mapState.startChange();
 
 
             pointerActive =
@@ -6620,7 +6005,7 @@ canvas.addEventListener(
 
         if (
 
-            currentTool === "transform" &&
+            mapState.tool === "transform" &&
 
             transformAction
 
@@ -6645,9 +6030,9 @@ canvas.addEventListener(
 
         if (
 
-            currentTool === "select" &&
+            mapState.tool === "select" &&
 
-            selectedItem &&
+            mapState.selected &&
 
             lastMovePoint &&
 
@@ -6683,7 +6068,7 @@ canvas.addEventListener(
                 "road",
                 "freehand"
             ].includes(
-                currentTool
+                mapState.tool
             )
 
         ) {
@@ -6713,7 +6098,7 @@ canvas.addEventListener(
 
 
                 if (
-                    currentTool === "freehand"
+                    mapState.tool === "freehand"
                 ) {
 
                     renderTemporaryFreehand();
@@ -6722,7 +6107,7 @@ canvas.addEventListener(
                 else {
 
                     renderTemporaryRoute(
-                        currentTool
+                        mapState.tool
                     );
                 }
             }
@@ -6735,7 +6120,7 @@ canvas.addEventListener(
         if (
 
             FIXED_SHAPES.includes(
-                currentTool
+                mapState.tool
             ) &&
 
             startPoint
@@ -6744,10 +6129,10 @@ canvas.addEventListener(
 
             renderTemporaryFixedShape(
 
-                currentTool,
+                mapState.tool,
 
                 getDragBounds(
-                    currentTool,
+                    mapState.tool,
                     startPoint,
                     point
                 )
@@ -6783,18 +6168,16 @@ canvas.addEventListener(
 
         if (
 
-            currentTool === "transform" &&
+            mapState.tool === "transform" &&
 
             transformAction
 
         ) {
 
             const edited =
-                shapes.find(
-
-                    shape =>
-                        shape.id ===
-                        transformAction.shapeId
+                mapState.find(
+                    "shape",
+                    transformAction.shapeId
                 );
 
 
@@ -6807,13 +6190,11 @@ canvas.addEventListener(
                 !edited.draft
             ) {
 
-                commitHistory(
-                    interactionBeforeState
-                );
+                interactionChange?.finish();
             }
 
 
-            interactionBeforeState =
+            interactionChange =
                 null;
 
 
@@ -6833,15 +6214,13 @@ canvas.addEventListener(
 
 
         if (
-            currentTool === "select"
+            mapState.tool === "select"
         ) {
 
-            commitHistory(
-                interactionBeforeState
-            );
+            interactionChange?.finish();
 
 
-            interactionBeforeState =
+            interactionChange =
                 null;
 
 
@@ -6862,14 +6241,14 @@ canvas.addEventListener(
 
         if (
 
-            currentTool === "path" ||
+            mapState.tool === "path" ||
 
-            currentTool === "road"
+            mapState.tool === "road"
 
         ) {
 
             finishRoute(
-                currentTool
+                mapState.tool
             );
 
 
@@ -6878,7 +6257,7 @@ canvas.addEventListener(
 
 
         if (
-            currentTool === "freehand"
+            mapState.tool === "freehand"
         ) {
 
             createFreehandDraft();
@@ -6899,7 +6278,7 @@ canvas.addEventListener(
         if (
 
             FIXED_SHAPES.includes(
-                currentTool
+                mapState.tool
             ) &&
 
             startPoint
@@ -6908,7 +6287,7 @@ canvas.addEventListener(
 
             const bounds =
                 getDragBounds(
-                    currentTool,
+                    mapState.tool,
                     startPoint,
                     point
                 );
@@ -6940,7 +6319,7 @@ canvas.addEventListener(
                     "That shape is too small. Try again.";
 
 
-                draftOriginState =
+                draftChange =
                     null;
 
 
@@ -6948,13 +6327,10 @@ canvas.addEventListener(
             }
 
 
-            const shape = {
-
-                id:
-                    nextShapeId++,
+            const shape = mapState.add("shape", {
 
                 type:
-                    currentTool,
+                    mapState.tool,
 
                 name:
                     "",
@@ -6982,26 +6358,10 @@ canvas.addEventListener(
 
                 height:
                     bounds.height
-            };
+            });
 
 
-            shapes.push(
-                shape
-            );
-
-
-            pendingDraftId =
-                shape.id;
-
-
-            selectedItem = {
-
-                kind:
-                    "shape",
-
-                id:
-                    shape.id
-            };
+            mapState.select("shape", shape.id);
 
 
             setTool(
@@ -7047,7 +6407,7 @@ OBJECT MODAL
 function openObjectModal() {
 
     const draft =
-        getPendingDraft();
+        mapState.unnamed("shape");
 
 
     if (!draft) {
@@ -7105,7 +6465,7 @@ saveObjectDetailsButton.addEventListener(
     () => {
 
         const draft =
-            getPendingDraft();
+            mapState.unnamed("shape");
 
 
         const name =
@@ -7131,41 +6491,29 @@ saveObjectDetailsButton.addEventListener(
         }
 
 
-        draft.name =
-            name;
-
-
-        draft.meaning =
-            objectCategorySelect.value;
-
-
-        draft.draft =
-            false;
-
-
-        pendingDraftId =
-            null;
+        mapState.update(
+            "shape",
+            draft.id,
+            {
+                name,
+                meaning:
+                    objectCategorySelect.value,
+                draft:
+                    false
+            }
+        );
 
 
         closeObjectModal();
 
 
-        selectedItem = {
-
-            kind:
-                "shape",
-
-            id:
-                draft.id
-        };
+        mapState.select("shape", draft.id);
 
 
-        commitHistory(
-            draftOriginState
-        );
+        draftChange?.finish();
 
 
-        draftOriginState =
+        draftChange =
             null;
 
 
@@ -7187,31 +6535,23 @@ discardObjectButton.addEventListener(
     () => {
 
         const draft =
-            getPendingDraft();
+            mapState.unnamed("shape");
 
 
         if (draft) {
 
-            shapes =
-                shapes.filter(
-
-                    shape =>
-                        shape.id !==
-                        draft.id
-                );
+            mapState.remove(
+                "shape",
+                draft.id
+            );
         }
 
 
-        pendingDraftId =
+        draftChange =
             null;
 
 
-        draftOriginState =
-            null;
-
-
-        selectedItem =
-            null;
+        mapState.selectNothing();
 
 
         closeObjectModal();
@@ -7299,7 +6639,7 @@ saveRouteDetailsButton.addEventListener(
     () => {
 
         const route =
-            getPendingRoute();
+            mapState.unnamed("route");
 
 
         const name =
@@ -7325,37 +6665,27 @@ saveRouteDetailsButton.addEventListener(
         }
 
 
-        route.name =
-            name;
-
-
-        route.draft =
-            false;
-
-
-        pendingRouteId =
-            null;
+        mapState.update(
+            "route",
+            route.id,
+            {
+                name,
+                draft:
+                    false
+            }
+        );
 
 
         closeRouteModal();
 
 
-        selectedItem = {
-
-            kind:
-                "route",
-
-            id:
-                route.id
-        };
+        mapState.select("route", route.id);
 
 
-        commitHistory(
-            interactionBeforeState
-        );
+        interactionChange?.finish();
 
 
-        interactionBeforeState =
+        interactionChange =
             null;
 
 
@@ -7383,31 +6713,23 @@ discardRouteButton.addEventListener(
     () => {
 
         const route =
-            getPendingRoute();
+            mapState.unnamed("route");
 
 
         if (route) {
 
-            routes =
-                routes.filter(
-
-                    item =>
-                        item.id !==
-                        route.id
-                );
+            mapState.remove(
+                "route",
+                route.id
+            );
         }
 
 
-        pendingRouteId =
+        interactionChange =
             null;
 
 
-        interactionBeforeState =
-            null;
-
-
-        selectedItem =
-            null;
+        mapState.selectNothing();
 
 
         closeRouteModal();
@@ -7439,7 +6761,8 @@ function openHazardModal(
 
         target.id !== undefined
 
-            ? findHazard(
+            ? mapState.find(
+                "hazard",
                 target.id
             )
 
@@ -7450,8 +6773,8 @@ function openHazardModal(
 
         ...target,
 
-        before:
-            captureMapState()
+        change:
+            mapState.startChange()
     };
 
 
@@ -7576,76 +6899,52 @@ saveHazardButton.addEventListener(
 
 
         const {
-            before
+            id,
+            x,
+            y,
+            change
         } =
             pendingHazard;
 
 
-        let hazard =
-
-            pendingHazard.id !== undefined
-
-                ? findHazard(
-                    pendingHazard.id
-                )
-
-                : null;
-
-
         const isNew =
-            !hazard;
-
-
-        if (hazard) {
-
-            hazard.name =
-                name;
-
-            hazard.note =
-                note;
-        }
-
-        else {
-
-            hazard = {
-
-                id:
-                    nextHazardId++,
-
-                name,
-
-                note,
-
-                x:
-                    pendingHazard.x,
-
-                y:
-                    pendingHazard.y
-            };
-
-
-            hazards.push(
-                hazard
+            !(
+                id !== undefined &&
+                mapState.find(
+                    "hazard",
+                    id
+                )
             );
-        }
+
+
+        const hazard =
+            isNew
+                ? mapState.add(
+                    "hazard",
+                    {
+                        name,
+                        note,
+                        x,
+                        y
+                    }
+                )
+                : mapState.update(
+                    "hazard",
+                    id,
+                    {
+                        name,
+                        note
+                    }
+                );
 
 
         closeHazardModal();
 
 
-        selectedItem = {
-
-            kind:
-                "hazard",
-
-            id:
-                hazard.id
-        };
+        mapState.select("hazard", hazard.id);
 
 
-        commitHistory(
-            before
-        );
+        change.finish();
 
 
         setTool(
@@ -7685,7 +6984,7 @@ COLOUR
 function showColourPanel() {
 
     const shape =
-        getSelectedShape();
+        mapState.selectedShape;
 
 
     if (
@@ -7706,8 +7005,7 @@ function showColourPanel() {
         DEFAULT_SHAPE_FILL;
 
 
-    colourBeforeState =
-        captureMapState();
+    colourChange = mapState.startChange();
 
 
     closeFlyouts();
@@ -7737,6 +7035,34 @@ closeColourPanel.addEventListener(
 );
 
 
+function colourSelectedShape() {
+
+    const shape =
+        mapState.selectedShape;
+
+    if (shape) {
+
+        mapState.update(
+            "shape",
+            shape.id,
+            {
+                fill:
+                    fillColour.value
+            }
+        );
+    }
+}
+
+
+// Makes the colour an undo step, and starts the next one.
+function finishColour() {
+
+    colourChange?.finish();
+
+    colourChange = mapState.startChange();
+}
+
+
 colourSwatches.addEventListener(
 
     "click",
@@ -7754,33 +7080,19 @@ colourSwatches.addEventListener(
         }
 
 
-        const shape =
-            getSelectedShape();
-
-
-        if (!shape) {
+        if (!mapState.selectedShape) {
             return;
         }
 
 
-        shape.fill =
+        fillColour.value =
             button.dataset.colour;
 
 
-        fillColour.value =
-            shape.fill;
+        colourSelectedShape();
 
 
-        commitHistory(
-            colourBeforeState
-        );
-
-
-        colourBeforeState =
-            captureMapState();
-
-
-        renderAll();
+        finishColour();
     }
 );
 
@@ -7791,19 +7103,10 @@ fillColour.addEventListener(
 
     () => {
 
-        const shape =
-            getSelectedShape();
+        colourSelectedShape();
 
 
-        if (!shape) {
-            return;
-        }
-
-
-        shape.fill =
-            fillColour.value;
-
-
+        // Saved while the student looks for a colour, but not yet an undo step.
         renderAll();
 
 
@@ -7816,16 +7119,7 @@ fillColour.addEventListener(
 
     "change",
 
-    () => {
-
-        commitHistory(
-            colourBeforeState
-        );
-
-
-        colourBeforeState =
-            captureMapState();
-    }
+    finishColour
 );
 
 
@@ -7836,7 +7130,7 @@ EDIT / DUPLICATE / DELETE / LAYERS
 function openEditModal() {
 
     const hazard =
-        getSelectedHazard();
+        mapState.selectedHazard;
 
 
     if (hazard) {
@@ -7852,11 +7146,11 @@ function openEditModal() {
 
 
     const shape =
-        getSelectedShape();
+        mapState.selectedShape;
 
 
     const route =
-        getSelectedRoute();
+        mapState.selectedRoute;
 
 
     if (
@@ -7958,33 +7252,11 @@ saveEditButton.addEventListener(
         }
 
 
-        const before =
-            captureMapState();
-
-
-        const shape =
-            getSelectedShape();
-
-
-        const route =
-            getSelectedRoute();
-
-
-        if (shape) {
-
-            shape.name =
-                name;
-
-
-            shape.meaning =
-                editCategorySelect.value;
-        }
-
-        else if (route) {
-
-            route.name =
-                name;
-        }
+        const {
+            selectedShape,
+            selectedRoute
+        } =
+            mapState;
 
 
         editModal.hidden =
@@ -7996,12 +7268,32 @@ saveEditButton.addEventListener(
         );
 
 
-        commitHistory(
-            before
+        mapState.change(
+            () => {
+
+                if (selectedShape) {
+
+                    mapState.update(
+                        "shape",
+                        selectedShape.id,
+                        {
+                            name,
+                            meaning:
+                                editCategorySelect.value
+                        }
+                    );
+                }
+
+                else if (selectedRoute) {
+
+                    mapState.update(
+                        "route",
+                        selectedRoute.id,
+                        { name }
+                    );
+                }
+            }
         );
-
-
-        renderAll();
     }
 );
 
@@ -8009,7 +7301,7 @@ saveEditButton.addEventListener(
 function duplicateSelectedLandmark() {
 
     const original =
-        getSelectedShape();
+        mapState.selectedShape;
 
 
     if (
@@ -8025,76 +7317,32 @@ function duplicateSelectedLandmark() {
     }
 
 
-    draftOriginState =
-        captureMapState();
+    draftChange = mapState.startChange();
 
 
     const copy =
-        deepClone(
-            original
-        );
-
-
-    copy.id =
-        nextShapeId++;
-
-
-    copy.name =
-        "";
-
-
-    copy.meaning =
-        "";
-
-
-    copy.draft =
-        true;
-
-
-    if (
-        copy.type === "freehand"
-    ) {
-
-        copy.points.forEach(
-
-            point => {
-
-                point.x +=
-                    35;
-
-                point.y +=
-                    35;
+        mapState.add(
+            "shape",
+            {
+                ...original,
+                ...movedBy(
+                    original,
+                    {
+                        dx: 35,
+                        dy: 35
+                    }
+                ),
+                name:
+                    "",
+                meaning:
+                    "",
+                draft:
+                    true
             }
         );
-    }
-
-    else {
-
-        copy.x +=
-            35;
-
-        copy.y +=
-            35;
-    }
 
 
-    shapes.push(
-        copy
-    );
-
-
-    pendingDraftId =
-        copy.id;
-
-
-    selectedItem = {
-
-        kind:
-            "shape",
-
-        id:
-            copy.id
-    };
+    mapState.select("shape", copy.id);
 
 
     closeFlyouts();
@@ -8115,7 +7363,7 @@ function moveShapeLayer(
 ) {
 
     const shape =
-        getSelectedShape();
+        mapState.selectedShape;
 
 
     if (
@@ -8132,7 +7380,7 @@ function moveShapeLayer(
 
 
     const index =
-        shapes.findIndex(
+        mapState.shapes.findIndex(
 
             item =>
                 item.id ===
@@ -8152,7 +7400,7 @@ function moveShapeLayer(
 
         direction === "front"
 
-            ? shapes.length - 1
+            ? mapState.shapes.length - 1
 
             : 0;
 
@@ -8174,40 +7422,13 @@ function moveShapeLayer(
     }
 
 
-    const before =
-        captureMapState();
-
-
-    const [item] =
-        shapes.splice(
-            index,
-            1
-        );
-
-
-    if (
-        direction === "front"
-    ) {
-
-        shapes.push(
-            item
-        );
-    }
-
-    else {
-
-        shapes.unshift(
-            item
-        );
-    }
-
-
-    commitHistory(
-        before
+    mapState.change(
+        () =>
+            mapState.moveToLayer(
+                shape.id,
+                direction
+            )
     );
-
-
-    renderAll();
 
 
     statusBar.textContent =
@@ -8243,67 +7464,17 @@ sendBackwardToolbarButton.addEventListener(
 
 function deleteSelectedItem() {
 
-    if (!selectedItem) {
+    if (!mapState.selected) {
         return;
     }
 
 
-    const before =
-        captureMapState();
-
-
-    if (
-        selectedItem.kind === "shape"
-    ) {
-
-        shapes =
-            shapes.filter(
-
-                shape =>
-                    shape.id !==
-                    selectedItem.id
-            );
-    }
-
-    else if (
-        selectedItem.kind === "hazard"
-    ) {
-
-        hazards =
-            hazards.filter(
-
-                hazard =>
-                    hazard.id !==
-                    selectedItem.id
-            );
-    }
-
-    else {
-
-        routes =
-            routes.filter(
-
-                route =>
-                    route.id !==
-                    selectedItem.id
-            );
-    }
-
-
-    selectedItem =
-        null;
-
-
-    pendingDraftId =
-        null;
-
-
-    pendingRouteId =
-        null;
-
-
-    commitHistory(
-        before
+    mapState.change(
+        () =>
+            mapState.remove(
+                mapState.selected.kind,
+                mapState.selected.id
+            )
     );
 
 
@@ -8343,48 +7514,8 @@ clearButton.addEventListener(
         }
 
 
-        const before =
-            captureMapState();
-
-
-        shapes =
-            [];
-
-
-        routes =
-            [];
-
-
-        hazards =
-            [];
-
-
-        selectedItem =
-            null;
-
-
-        pendingDraftId =
-            null;
-
-
-        pendingRouteId =
-            null;
-
-
-        nextShapeId =
-            1;
-
-
-        nextRouteId =
-            1;
-
-
-        nextHazardId =
-            1;
-
-
-        commitHistory(
-            before
+        mapState.change(
+            mapState.clear
         );
 
 
@@ -8528,10 +7659,10 @@ function renderShapes() {
 
         shapeLayer,
 
-        shapes,
+        mapState.shapes,
 
-        selectedItem?.kind === "shape"
-            ? selectedItem.id
+        mapState.selected?.kind === "shape"
+            ? mapState.selected.id
             : null
     );
 }
@@ -8956,7 +8087,7 @@ function renderRoutes() {
 
     drawRoutes(
         routeLayer,
-        routes
+        mapState.routes
     );
 }
 
@@ -9209,10 +8340,10 @@ function renderHazards() {
 
         hazardLayer,
 
-        hazards,
+        mapState.hazards,
 
-        selectedItem?.kind === "hazard"
-            ? selectedItem.id
+        mapState.selected?.kind === "hazard"
+            ? mapState.selected.id
             : null
     );
 }
@@ -9770,7 +8901,7 @@ function renderSelectionOverlay() {
 
         appMode !== "student" ||
 
-        currentTool !== "transform"
+        mapState.tool !== "transform"
 
     ) {
 
@@ -9780,9 +8911,9 @@ function renderSelectionOverlay() {
 
     const shape =
 
-        getSelectedShape() ||
+        mapState.selectedShape ||
 
-        getPendingDraft();
+        mapState.unnamed("shape");
 
 
     if (!shape) {
@@ -10066,7 +9197,7 @@ ${centre.y}
 
 
     if (
-        shape.id === pendingDraftId
+        shape.draft
     ) {
 
         renderDoneButton(
@@ -10539,7 +9670,7 @@ function renderLegend() {
 
     const completedShapes =
 
-        shapes.filter(
+        mapState.shapes.filter(
             shape =>
                 !shape.draft
         );
@@ -10547,7 +9678,7 @@ function renderLegend() {
 
     const completedRoutes =
 
-        routes.filter(
+        mapState.routes.filter(
 
             route =>
                 !route.draft &&
@@ -10561,7 +9692,7 @@ function renderLegend() {
 
         !completedRoutes.length &&
 
-        !hazards.length
+        !mapState.hazards.length
 
     ) {
 
@@ -10701,7 +9832,7 @@ its name and, when there is one, why it is dangerous.
 function renderLegendHazards() {
 
     if (
-        !hazards.length
+        !mapState.hazards.length
     ) {
 
         return;
@@ -10737,7 +9868,7 @@ function renderLegendHazards() {
     );
 
 
-    hazards.forEach(
+    mapState.hazards.forEach(
 
         hazard => {
 
@@ -10849,7 +9980,7 @@ RENDER MASTER
 function updateLayerButtons() {
 
     const shape =
-        getSelectedShape();
+        mapState.selectedShape;
 
 
     const valid =
@@ -10878,7 +10009,7 @@ function updateLayerButtons() {
 
 
     const index =
-        shapes.findIndex(
+        mapState.shapes.findIndex(
 
             item =>
                 item.id ===
@@ -10892,7 +10023,7 @@ function updateLayerButtons() {
 
     bringForwardToolbarButton.disabled =
         index >=
-        shapes.length -
+        mapState.shapes.length -
         1;
 }
 
@@ -10900,16 +10031,16 @@ function updateLayerButtons() {
 function updateMoreButtons() {
 
     duplicateButton.disabled =
-        !getSelectedShape();
+        !mapState.selectedShape;
 
 
     editSelectedButton.disabled =
 
-        !getSelectedShape() &&
+        !mapState.selectedShape &&
 
-        !getSelectedRoute() &&
+        !mapState.selectedRoute &&
 
-        !getSelectedHazard();
+        !mapState.selectedHazard;
 
 
     submitButton.hidden =
@@ -13471,7 +12602,6 @@ async function loadStudentProjectHistory() {
     revisedMaps.syncTaskFolder();
 
 
-
     try {
 
         currentStudentProjects =
@@ -14389,7 +13519,6 @@ async function openStudentProject(
 
         studentProfilePage.hidden =
             false;
-
 
 
         studentWorkspace.hidden =
@@ -23908,7 +23037,7 @@ async function downloadAllMaps(
         MAP_FORMATS[format].extension;
 
     const openMap =
-        serialiseMap();
+        mapState.toSave();
 
     try {
         for (const [index, file] of files.entries()) {

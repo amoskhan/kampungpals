@@ -742,14 +742,14 @@
 
     const finishedShapes =
         () =>
-            shapes.filter(
+            mapState.shapes.filter(
                 shape =>
                     !shape.draft
             );
 
     const finishedRoutes =
         () =>
-            routes.filter(
+            mapState.routes.filter(
                 route =>
                     !route.draft &&
                     route.kind !==
@@ -758,21 +758,17 @@
 
     const shapeById =
         id =>
-            shapes.find(
-                shape =>
-                    shape.id ===
-                    id
-            ) ||
-            null;
+            mapState.find(
+                "shape",
+                id
+            );
 
     const routeById =
         id =>
-            routes.find(
-                route =>
-                    route.id ===
-                    id
-            ) ||
-            null;
+            mapState.find(
+                "route",
+                id
+            );
 
     const shapeElement =
         id =>
@@ -854,28 +850,31 @@
 
     function cleanDrafts() {
 
-        shapes =
-            shapes.filter(
-                shape =>
-                    !shape.draft
-            );
+        for (
+            const kind of [
+                "shape",
+                "route"
+            ]
+        ) {
 
-        routes =
-            routes.filter(
-                route =>
-                    !route.draft
-            );
+            const unnamed =
+                mapState.unnamed(
+                    kind
+                );
 
-        pendingDraftId =
-            null;
+            if (unnamed) {
 
-        pendingRouteId =
-            null;
+                mapState.remove(
+                    kind,
+                    unnamed.id
+                );
+            }
+        }
 
         pendingHazard =
             null;
 
-        draftOriginState =
+        draftChange =
             null;
 
         transformAction =
@@ -896,8 +895,7 @@
         temporaryLayer.innerHTML =
             "";
 
-        currentTool =
-            "select";
+        mapState.useTool("select");
 
         closeTransientUi();
 
@@ -915,10 +913,7 @@
 
         if (!shape) {
 
-            shape = {
-                id:
-                    nextShapeId++,
-
+            shape = mapState.add("shape", {
                 type:
                     "rectangle",
 
@@ -948,11 +943,7 @@
 
                 height:
                     145
-            };
-
-            shapes.push(
-                shape
-            );
+            });
         }
 
         primaryShapeId =
@@ -968,16 +959,9 @@
         const shape =
             ensurePrimaryShape();
 
-        selectedItem = {
-            kind:
-                "shape",
+        mapState.select("shape", shape.id);
 
-            id:
-                shape.id
-        };
-
-        currentTool =
-            "select";
+        mapState.useTool("select");
 
         renderAll();
 
@@ -1011,10 +995,7 @@
             const first =
                 ensurePrimaryShape();
 
-            shape = {
-                id:
-                    nextShapeId++,
-
+            shape = mapState.add("shape", {
                 type:
                     "circle",
 
@@ -1046,11 +1027,7 @@
 
                 height:
                     150
-            };
-
-            shapes.push(
-                shape
-            );
+            });
         }
 
         secondShapeId =
@@ -1073,13 +1050,18 @@
             second.type !==
             "freehand"
         ) {
-            second.x =
-                first.x +
-                35;
-
-            second.y =
-                first.y +
-                30;
+            mapState.update(
+                "shape",
+                second.id,
+                {
+                    x:
+                        first.x +
+                        35,
+                    y:
+                        first.y +
+                        30
+                }
+            );
         }
 
         renderAll();
@@ -1102,10 +1084,7 @@
 
         if (!route) {
 
-            route = {
-                id:
-                    nextRouteId++,
-
+            route = mapState.add("route", {
                 kind:
                     "path",
 
@@ -1135,11 +1114,7 @@
                         y:410
                     }
                 ]
-            };
-
-            routes.push(
-                route
-            );
+            });
         }
 
         pathId =
@@ -1155,16 +1130,9 @@
         const route =
             ensurePath();
 
-        selectedItem = {
-            kind:
-                "route",
+        mapState.select("route", route.id);
 
-            id:
-                route.id
-        };
-
-        currentTool =
-            "select";
+        mapState.useTool("select");
 
         renderAll();
 
@@ -1177,12 +1145,9 @@
 
         ensurePath();
 
-        if (!hazards.length) {
+        if (!mapState.hazards.length) {
 
-            const hazard = {
-                id:
-                    nextHazardId++,
-
+            const hazard = mapState.add("hazard", {
                 name:
                     "Wet Floor",
 
@@ -1194,11 +1159,7 @@
 
                 y:
                     390
-            };
-
-            hazards.push(
-                hazard
-            );
+            });
 
             hazardId =
                 hazard.id;
@@ -2225,11 +2186,9 @@
             prepare:
                 () => {
 
-                    selectedItem =
-                        null;
+                    mapState.selectNothing();
 
-                    currentTool =
-                        "select";
+                    mapState.useTool("select");
 
                     closeFlyouts();
 
@@ -2238,7 +2197,7 @@
 
             check:
                 () =>
-                    currentTool ===
+                    mapState.tool ===
                     "rectangle"
         },
 
@@ -2263,7 +2222,7 @@
                 () => {
 
                     if (
-                        currentTool !==
+                        mapState.tool !==
                         "rectangle"
                     ) {
                         setTool(
@@ -2275,7 +2234,7 @@
             check:
                 () =>
                     Boolean(
-                        getPendingDraft()
+                        mapState.unnamed("shape")
                     )
         },
 
@@ -2367,8 +2326,7 @@
                     primaryShapeId =
                         shape.id;
 
-                    selectedItem =
-                        null;
+                    mapState.selectNothing();
 
                     setTool(
                         "select"
@@ -2379,9 +2337,9 @@
 
             check:
                 () =>
-                    selectedItem?.kind ===
+                    mapState.selected?.kind ===
                         "shape" &&
-                    selectedItem.id ===
+                    mapState.selected.id ===
                         primaryShapeId
         },
 
@@ -2503,7 +2461,7 @@
 
             target:
                 () =>
-                    currentTool ===
+                    mapState.tool ===
                     "transform"
 
                         ? document.querySelector(
@@ -2584,13 +2542,7 @@
                         ) ||
                         ensurePrimaryShape();
 
-                    selectedItem = {
-                        kind:
-                            "shape",
-
-                        id:
-                            shape.id
-                    };
+                    mapState.select("shape", shape.id);
 
                     setTool(
                         "transform"
@@ -2750,7 +2702,7 @@
                     }
 
                     secondShapeId =
-                        getSelectedShape()?.id ||
+                        mapState.selectedShape?.id ||
                         list[
                             list.length -
                             1
@@ -2791,13 +2743,7 @@
                     secondShapeId =
                         second.id;
 
-                    selectedItem = {
-                        kind:
-                            "shape",
-
-                        id:
-                            second.id
-                    };
+                    mapState.select("shape", second.id);
 
                     setTool(
                         "select"
@@ -2808,7 +2754,7 @@
 
             check:
                 () =>
-                    shapes.findIndex(
+                    mapState.shapes.findIndex(
                         shape =>
                             shape.id ===
                             secondShapeId
@@ -2847,13 +2793,7 @@
                     secondShapeId =
                         second.id;
 
-                    selectedItem = {
-                        kind:
-                            "shape",
-
-                        id:
-                            second.id
-                    };
+                    mapState.select("shape", second.id);
 
                     setTool(
                         "select"
@@ -2864,12 +2804,12 @@
 
             check:
                 () =>
-                    shapes.findIndex(
+                    mapState.shapes.findIndex(
                         shape =>
                             shape.id ===
                             secondShapeId
                     ) ===
-                    shapes.length -
+                    mapState.shapes.length -
                     1
         },
 
@@ -2904,13 +2844,7 @@
                     secondShapeId =
                         second.id;
 
-                    selectedItem = {
-                        kind:
-                            "shape",
-
-                        id:
-                            second.id
-                    };
+                    mapState.select("shape", second.id);
 
                     setTool(
                         "select"
@@ -3019,7 +2953,7 @@
 
             check:
                 () =>
-                    currentTool ===
+                    mapState.tool ===
                     "freehand"
         },
 
@@ -3044,7 +2978,7 @@
                 () => {
 
                     if (
-                        currentTool !==
+                        mapState.tool !==
                         "freehand"
                     ) {
                         setTool(
@@ -3056,7 +2990,7 @@
             check:
                 () =>
                     Boolean(
-                        getPendingDraft()
+                        mapState.unnamed("shape")
                     )
         },
 
@@ -3181,7 +3115,7 @@
 
             check:
                 () =>
-                    currentTool ===
+                    mapState.tool ===
                     "path"
         },
 
@@ -3210,7 +3144,7 @@
                 () => {
 
                     if (
-                        currentTool !==
+                        mapState.tool !==
                         "path"
                     ) {
                         setTool(
@@ -3284,8 +3218,7 @@
                     pathId =
                         route.id;
 
-                    selectedItem =
-                        null;
+                    mapState.selectNothing();
 
                     setTool(
                         "select"
@@ -3296,9 +3229,9 @@
 
             check:
                 () =>
-                    selectedItem?.kind ===
+                    mapState.selected?.kind ===
                         "route" &&
-                    selectedItem.id ===
+                    mapState.selected.id ===
                         pathId
         },
 
@@ -3320,7 +3253,7 @@
 
             target:
                 () =>
-                    currentTool ===
+                    mapState.tool ===
                     "extend-route"
 
                         ? canvas
@@ -3478,8 +3411,7 @@
             prepare:
                 () => {
 
-                    currentTool =
-                        "select";
+                    mapState.useTool("select");
 
                     closeFlyouts();
 
@@ -3525,7 +3457,7 @@
 
             check:
                 () =>
-                    currentTool ===
+                    mapState.tool ===
                     "road"
         },
 
@@ -3554,7 +3486,7 @@
                 () => {
 
                     if (
-                        currentTool !==
+                        mapState.tool !==
                         "road"
                     ) {
                         setTool(
@@ -3630,7 +3562,7 @@
 
             check:
                 () =>
-                    currentTool ===
+                    mapState.tool ===
                     "hazard"
         },
 
@@ -3655,7 +3587,7 @@
                 () => {
 
                     if (
-                        currentTool !==
+                        mapState.tool !==
                         "hazard"
                     ) {
                         setTool(
@@ -3693,22 +3625,22 @@
                 () => {
 
                     runtime.before =
-                        hazards.length;
+                        mapState.hazards.length;
                 },
 
             check:
                 () => {
 
                     if (
-                        hazards.length <=
+                        mapState.hazards.length <=
                         runtime.before
                     ) {
                         return false;
                     }
 
                     hazardId =
-                        hazards[
-                            hazards.length -
+                        mapState.hazards[
+                            mapState.hazards.length -
                             1
                         ].id;
 
@@ -4060,50 +3992,24 @@
                 ""
         };
 
-        shapes =
-            [];
-
-        routes =
-            [];
-
-        hazards =
-            [];
+        mapState.open(
+            null
+        );
 
         annotations =
             [];
 
-        nextShapeId =
-            1;
-
-        nextRouteId =
-            1;
-
-        nextHazardId =
-            1;
-
-        selectedItem =
-            null;
-
-        pendingDraftId =
-            null;
-
-        pendingRouteId =
-            null;
+        
 
         pendingHazard =
             null;
 
-        draftOriginState =
+        draftChange =
             null;
 
-        undoStack =
-            [];
+        
 
-        redoStack =
-            [];
-
-        currentTool =
-            "select";
+        mapState.useTool("select");
 
         currentReferenceUrl =
             tutorialReferenceDataUrl();

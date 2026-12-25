@@ -87,7 +87,7 @@ test("the copied Landmark can't be selected or moved, but Hazards can be added a
     const errors = await openApp(page, setUpFollowOnMap);
     await openProjectAsLearner(page, "copy");
 
-    const before = await page.evaluate(() => ({ x: shapes[0].x, y: shapes[0].y }));
+    const before = await page.evaluate(() => ({ x: mapState.shapes[0].x, y: mapState.shapes[0].y }));
 
     await page.evaluate(() => setTool("select"));
     const landmark = page.locator('.map-shape[data-shape-id="1"]');
@@ -97,8 +97,8 @@ test("the copied Landmark can't be selected or moved, but Hazards can be added a
     await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 60, { steps: 6 });
     await page.mouse.up();
 
-    expect(await page.evaluate(() => selectedItem)).toBeNull();
-    expect(await page.evaluate(() => ({ x: shapes[0].x, y: shapes[0].y }))).toEqual(before);
+    expect(await page.evaluate(() => mapState.selected)).toBeNull();
+    expect(await page.evaluate(() => ({ x: mapState.shapes[0].x, y: mapState.shapes[0].y }))).toEqual(before);
 
     // A Hazard on the Landmark itself.
     await page.evaluate(() => setTool("hazard"));
@@ -106,13 +106,13 @@ test("the copied Landmark can't be selected or moved, but Hazards can be added a
     await expect(page.locator("#hazardModal")).toBeVisible();
     await page.fill("#hazardNameInput", "Slippery edge");
     await page.click("#saveHazardButton");
-    expect(await page.evaluate(() => hazards.map(hazard => hazard.name))).toEqual(["Slippery edge"]);
+    expect(await page.evaluate(() => mapState.hazards.map(hazard => hazard.name))).toEqual(["Slippery edge"]);
 
     await page.evaluate(() => setTool("select"));
     await page.locator("[data-hazard-id]").first().click();
-    expect(await page.evaluate(() => selectedItem?.kind)).toBe("hazard");
+    expect(await page.evaluate(() => mapState.selected?.kind)).toBe("hazard");
 
-    expect(await page.evaluate(() => shapes.length)).toBe(1);
+    expect(await page.evaluate(() => mapState.shapes.length)).toBe(1);
     expect(errors).toEqual([]);
 });
 

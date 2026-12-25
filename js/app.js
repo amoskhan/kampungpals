@@ -7771,10 +7771,16 @@ colourSwatches.addEventListener(
             shape.fill;
 
 
+        commitHistory(
+            colourBeforeState
+        );
+
+
+        colourBeforeState =
+            captureMapState();
+
+
         renderAll();
-
-
-        scheduleSave();
     }
 );
 

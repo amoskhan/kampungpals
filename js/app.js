@@ -11037,13 +11037,7 @@ function showStartupCodeStep() {
 }
 
 
-/*
-Known bug, kept as it was: on the first open, the Teacher link says "Teacher
-Log In" even if a Teacher is signed in on this device.
-*/
-async function prepareStudentLogin({
-    firstOpen = false
-} = {}) {
+async function prepareStudentLogin() {
 
     showStartupCodeStep();
 
@@ -11125,9 +11119,7 @@ async function prepareStudentLogin({
     }
 
 
-    if (!firstOpen) {
-        updateTeacherLinkLabel();
-    }
+    updateTeacherLinkLabel();
 
 
     setTimeout(
@@ -18854,18 +18846,24 @@ saveTaskSettingsButton.addEventListener(
     }
 
 
-        const selectedClassIds =
+        // Only the Classes shown here. Archived ones aren't, and stay as they are.
+        const classBoxes =
             Array.from(
+                taskAssignedClasses.querySelectorAll(
+                    'input[type="checkbox"]'
+                )
+            );
 
-                taskAssignedClasses
-                    .querySelectorAll(
-                        'input[type="checkbox"]:checked'
-                    )
-            )
-                .map(
-                    input =>
-                        input.value
-                );
+        const classIdsWhere = checked =>
+            classBoxes
+                .filter(input => input.checked === checked)
+                .map(input => input.value);
+
+        const tickedClassIds =
+            classIdsWhere(true);
+
+        const untickedClassIds =
+            classIdsWhere(false);
 
 
         const payload = {
@@ -18899,7 +18897,8 @@ saveTaskSettingsButton.addEventListener(
 
             await database.setTaskClasses(
                 selectedTeacherTask.id,
-                selectedClassIds
+                tickedClassIds,
+                untickedClassIds
             );
 
             selectedTeacherTask =
@@ -24200,9 +24199,7 @@ async function initialise() {
     }
 
 
-    await prepareStudentLogin({
-        firstOpen: true
-    });
+    await prepareStudentLogin();
 }
 
 

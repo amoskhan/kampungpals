@@ -264,6 +264,30 @@ test.describe("saving a Task", () => {
         expect(await classesOf(page, "park")).toEqual(["class-2"]);
     });
 
+    test("stays set for an archived Class, which the Teacher can't see here", async ({ page }) => {
+        await openWithTask(page);
+        await page.evaluate(() => window.fakeSupabase.tables.task_classes.push(
+            { task_id: "school", class_id: "class-old" }
+        ));
+        await classBox(page, "TG1").uncheck();
+        await classBox(page, "TG2").check();
+        await save(page);
+
+        await expect(status(page)).toHaveText("Task settings saved");
+        expect(await classesOf(page, "school")).toEqual(["class-2", "class-old"]);
+    });
+
+    test("keeps its Classes when they couldn't be shown", async ({ page }) => {
+        await open(page);
+        await fail(page, { task_classes: { select: BROKEN } });
+        await openTask(page, "School map");
+        await expect(page.locator("#taskAssignedClasses")).toHaveText(BROKEN.message);
+        await save(page);
+
+        await expect(status(page)).toHaveText("Task settings saved");
+        expect(await classesOf(page, "school")).toEqual(["class-1"]);
+    });
+
     for (const [when, failing] of [
         ["its settings", { tasks: { update: BROKEN } }],
         ["adding a Class", { task_classes: { upsert: BROKEN } }],

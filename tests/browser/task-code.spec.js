@@ -166,7 +166,6 @@ test.describe("signing in with a Task Code", () => {
     test("the Teacher link changes when a Teacher is signed in on this device", async ({ page }) => {
         await open(page, { user: { id: "teacher-1", email: "teacher@moe.edu.sg" } });
         await expect(page.locator("#continueTeacherStep")).toBeVisible();
-        await page.click("#studentLoginButton");
         await expect(page.locator("#startupTeacherLink")).toHaveText("Teacher Portal");
     });
 

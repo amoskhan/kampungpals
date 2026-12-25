@@ -476,24 +476,22 @@ const database = (() => {
         );
     }
 
-    // Sets a Task for these Classes and no others.
-    async function setTaskClasses(taskId, classIds) {
+    // Sets a Task for some Classes and stops setting it for others. Any Class in
+    // neither list, such as an archived one, stays as it is.
+    async function setTaskClasses(taskId, classIds, removedClassIds) {
         if (classIds.length) {
             await addTaskToClasses(taskId, classIds);
         }
 
-        const others = sb
-            .from("task_classes")
-            .delete()
-            .eq("task_id", taskId);
-
-        dataFrom(
-            await (
-                classIds.length
-                    ? others.not("class_id", "in", `(${classIds.join(",")})`)
-                    : others
-            )
-        );
+        if (removedClassIds.length) {
+            dataFrom(
+                await sb
+                    .from("task_classes")
+                    .delete()
+                    .eq("task_id", taskId)
+                    .in("class_id", removedClassIds)
+            );
+        }
     }
 
     // The Task with this code, if it is set for the student's Class, or null.

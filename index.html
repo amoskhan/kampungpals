@@ -11,7 +11,7 @@ href="assets/logo.svg"
 >
 <link
 rel="stylesheet"
-href="css/style.css?v=20261225k"
+href="css/style.css?v=20261225l"
 >
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -1798,6 +1798,23 @@ id="teacherClassesList"
 class="teacher-task-list"
 ></div>
 
+<div
+id="archivedClasses"
+class="archived-classes"
+hidden
+>
+
+<h3>
+Archived Classes
+</h3>
+
+<div
+id="archivedClassesList"
+class="teacher-task-list"
+></div>
+
+</div>
+
 </aside>
 
 <section class="teacher-editor-card">
@@ -1956,6 +1973,27 @@ class="class-roster-list"
 <div class="reference-manager">
 <div>
 <div class="mini-label">
+RECORDS
+</div>
+<h3>
+Year-end summary
+</h3>
+<p class="helper-text">
+A spreadsheet of every student's Tasks, whether each map was handed in, Approved or Returned, and your written feedback. It contains students' names, so keep it somewhere private.
+</p>
+</div>
+<button
+id="downloadClassSummaryButton"
+class="quiet-button"
+type="button"
+>
+Download summary
+</button>
+</div>
+
+<div class="reference-manager">
+<div>
+<div class="mini-label">
 DANGER ZONE
 </div>
 <h3>
@@ -1973,6 +2011,67 @@ type="button"
 Delete Class
 </button>
 </div>
+
+</div>
+
+<div
+id="archivedClassViewer"
+hidden
+>
+
+<div class="teacher-section-head">
+
+<div>
+<div class="mini-label">
+ARCHIVED CLASS
+</div>
+
+<h2 id="archivedClassHeading">
+Class
+</h2>
+</div>
+
+<div
+id="archivedClassCount"
+class="task-code-pill"
+></div>
+
+</div>
+
+<p class="helper-text">
+This Class is kept as a record, so it can't be changed. Students don't see it at sign-in. Restore it to use it again. The summary contains students' names, so keep it somewhere private.
+</p>
+
+<div class="reference-manager-actions">
+
+<button
+id="downloadArchivedSummaryButton"
+class="quiet-button"
+type="button"
+>
+Download summary
+</button>
+
+<button
+id="restoreClassButton"
+class="quiet-button"
+type="button"
+>
+Restore Class
+</button>
+
+</div>
+
+<div class="teacher-section-head roster-head">
+<h3>
+Roster
+</h3>
+</div>
+
+<div
+id="archivedClassRoster"
+class="class-roster-list"
+></div>
 
 </div>
 </section>
@@ -3187,16 +3286,17 @@ Save
 </div>
 
 <!-- Change ?v= on these files whenever they change, so browsers stop using old copies. -->
-<script src="js/project-access.js?v=20261225k"></script>
-<script src="js/reference-fit.js?v=20261225k"></script>
-<script src="js/follow-on.js?v=20261225k"></script>
-<script src="js/map-downloads.js?v=20261225k"></script>
-<script src="js/database.js?v=20261225k"></script>
-<script src="js/map-state.js?v=20261225k"></script>
-<script src="js/app.js?v=20261225k"></script>
-<script src="js/review.js?v=20261225k"></script>
-<script src="js/map-tools.js?v=20261225k"></script>
-<script src="js/revised-map.js?v=20261225k"></script>
-<script src="js/tutorial.js?v=20261225k"></script>
+<script src="js/project-access.js?v=20261225l"></script>
+<script src="js/reference-fit.js?v=20261225l"></script>
+<script src="js/follow-on.js?v=20261225l"></script>
+<script src="js/map-downloads.js?v=20261225l"></script>
+<script src="js/class-records.js?v=20261225l"></script>
+<script src="js/database.js?v=20261225l"></script>
+<script src="js/map-state.js?v=20261225l"></script>
+<script src="js/app.js?v=20261225l"></script>
+<script src="js/review.js?v=20261225l"></script>
+<script src="js/map-tools.js?v=20261225l"></script>
+<script src="js/revised-map.js?v=20261225l"></script>
+<script src="js/tutorial.js?v=20261225l"></script>
 </body>
 </html>

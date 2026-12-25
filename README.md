@@ -57,11 +57,11 @@ These need only [Node.js](https://nodejs.org), and have been run on version 22:
 node --test
 ```
 
-They cover the logic in `js/project-access.js`, `js/reference-fit.js`, `js/follow-on.js`, `js/map-downloads.js` and `js/map-state.js`. They also check the scripts themselves: that the `?v=` numbers match, and that [CLAUDE.md](CLAUDE.md) lists the right script order, that no script replaces another's functions, that only `js/database.js` calls Supabase, and that only `js/map-state.js` changes the open map.
+They cover the logic in `js/project-access.js`, `js/reference-fit.js`, `js/follow-on.js`, `js/map-downloads.js`, `js/class-records.js` and `js/map-state.js`. They also check the scripts themselves: that the `?v=` numbers match, and that [CLAUDE.md](CLAUDE.md) lists the right script order, that no script replaces another's functions, that only `js/database.js` calls Supabase, and that only `js/map-state.js` changes the open map.
 
 ### Database tests
 
-`tests/sql/` runs the scripts in `docs/sql/` in [PGlite](https://pglite.dev) (Postgres inside Node) against a minimal stand-in for the Supabase schema (`schema.sql`), so nothing touches real data. They cover Follow-on Tasks and their Groups, Approved and Returned Reviews, and the rules for Revised Maps. Set them up once, then run them:
+`tests/sql/` runs the scripts in `docs/sql/` in [PGlite](https://pglite.dev) (Postgres inside Node) against a minimal stand-in for the Supabase schema (`schema.sql`), so nothing touches real data. They cover Class names and school years, Follow-on Tasks and their Groups, Approved and Returned Reviews, and the rules for Revised Maps. Set them up once, then run them:
 
 ```sh
 cd tests/sql
@@ -96,6 +96,7 @@ kampungpals/
 │   ├── reference-fit.js    # how a Reference Map fills the map area
 │   ├── follow-on.js        # rules and wording for Follow-on Tasks
 │   ├── map-downloads.js    # file names, sizes and formats for map downloads
+│   ├── class-records.js    # school years, and the year-end summary of a Class
 │   ├── database.js         # every call to Supabase
 │   ├── map-state.js        # the open map, and undo
 │   ├── app.js              # the main app

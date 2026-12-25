@@ -711,6 +711,33 @@ const noClassSelected =
 const classEditor =
     $("classEditor");
 
+const archivedClasses =
+    $("archivedClasses");
+
+const archivedClassesList =
+    $("archivedClassesList");
+
+const archivedClassViewer =
+    $("archivedClassViewer");
+
+const archivedClassHeading =
+    $("archivedClassHeading");
+
+const archivedClassCount =
+    $("archivedClassCount");
+
+const archivedClassRoster =
+    $("archivedClassRoster");
+
+const restoreClassButton =
+    $("restoreClassButton");
+
+const downloadArchivedSummaryButton =
+    $("downloadArchivedSummaryButton");
+
+const downloadClassSummaryButton =
+    $("downloadClassSummaryButton");
+
 const teacherClassHeading =
     $("teacherClassHeading");
 
@@ -1150,6 +1177,11 @@ let teacherLoginReturnView =
     "startup";
 
 let teacherClasses = [];
+
+let teacherArchivedClasses = [];
+
+let selectedArchivedClass =
+    null;
 
 let selectedTeacherClass =
     null;
@@ -15277,6 +15309,23 @@ teacherSignOutButton.addEventListener(
 );
 
 
+// Shows one of the three panels beside the lists of Classes.
+function showClassPanel(
+    panel
+) {
+    [
+        noClassSelected,
+        classEditor,
+        archivedClassViewer
+    ].forEach(
+        item => {
+            item.hidden =
+                item !== panel;
+        }
+    );
+}
+
+
 async function loadTeacherClasses() {
 
     if (
@@ -15344,6 +15393,9 @@ async function loadTeacherClasses() {
     renderTeacherClassList();
 
 
+    await loadArchivedClasses();
+
+
     if (
         selectedTeacherTask
     ) {
@@ -15380,12 +15432,9 @@ async function loadTeacherClasses() {
                 null;
 
 
-            noClassSelected.hidden =
-                false;
-
-
-            classEditor.hidden =
-                true;
+            showClassPanel(
+                noClassSelected
+            );
         }
     }
 }
@@ -15471,73 +15520,304 @@ students
 }
 
 
-async function restoreArchivedClass(
-    name
-) {
-
-    let archived = null;
-
+async function loadArchivedClasses() {
     try {
-        archived =
-            await database.findArchivedClass(
-                currentTeacherUser.id,
-                name
+        teacherArchivedClasses =
+            orderArchivedClasses(
+                await database.loadArchivedClasses()
             );
     }
     catch (error) {
-        console.error(error);
-    }
-
-
-    if (!archived) {
-
         alert(
-            "A class with this name already exists."
+            `Your archived Classes could not be loaded. ${error.message}`
         );
-
-
         return;
     }
 
+    renderArchivedClassList();
+}
 
-    if (
-        !confirm(
-            `${name} was archived earlier. Restore it with its students and projects?`
+
+function renderArchivedClassList() {
+    archivedClasses.hidden =
+        !teacherArchivedClasses.length;
+
+    archivedClassesList.replaceChildren(
+        ...teacherArchivedClasses.map(
+            item => {
+                const button =
+                    document.createElement("button");
+
+                button.type =
+                    "button";
+
+                button.className =
+                    "teacher-task-item";
+
+                button.classList.toggle(
+                    "active",
+                    selectedArchivedClass?.id === item.id
+                );
+
+                const name =
+                    document.createElement("strong");
+
+                name.textContent =
+                    classLabel(item);
+
+                button.appendChild(name);
+
+                button.addEventListener(
+                    "click",
+                    () =>
+                        openArchivedClass(item)
+                );
+
+                return button;
+            }
         )
-    ) {
+    );
+}
 
-        return;
-    }
 
+// Shows an archived Class's Roster, with nothing on it that can be changed.
+async function openArchivedClass(
+    item
+) {
+    selectedArchivedClass =
+        item;
+
+    selectedTeacherClass =
+        null;
+
+    archivedClassHeading.textContent =
+        classLabel(item);
+
+    archivedClassCount.textContent =
+        "";
+
+    archivedClassRoster.replaceChildren();
+
+    showClassPanel(
+        archivedClassViewer
+    );
+
+    renderTeacherClassList();
+    renderArchivedClassList();
+
+    let roster;
 
     try {
-        await database.restoreClass(archived.id);
+        roster =
+            await database.loadRoster(item.id);
     }
     catch (error) {
         alert(error.message);
         return;
     }
 
+    // Another Class was opened meanwhile.
+    if (selectedArchivedClass !== item) {
+        return;
+    }
 
-    await loadTeacherClasses();
+    archivedClassCount.textContent =
+        plural(roster.length, "student");
+
+    archivedClassRoster.replaceChildren(
+        ...roster.map(
+            (student, index) => {
+                const row =
+                    document.createElement("div");
+
+                row.className =
+                    "class-roster-row";
+
+                const number =
+                    document.createElement("span");
+
+                number.className =
+                    "roster-number";
+
+                number.textContent =
+                    student.register_no ?? index + 1;
+
+                const name =
+                    document.createElement("span");
+
+                name.className =
+                    "roster-name";
+
+                name.textContent =
+                    student.student_name;
+
+                row.append(number, name);
+
+                return row;
+            }
+        )
+    );
+}
 
 
-    const restored =
-        teacherClasses.find(
+restoreClassButton.addEventListener(
+    "click",
+    async () => {
+        const item =
+            selectedArchivedClass;
 
-            item =>
-                item.id ===
-                archived.id
+        if (
+            !item ||
+            !confirm(
+                `Restore ${classLabel(item)}? Its students can choose their names at sign-in again, for the Tasks it is set for.`
+            )
+        ) {
+            return;
+        }
+
+        restoreClassButton.disabled =
+            true;
+
+        try {
+            await database.restoreClass(item.id);
+
+            await loadTeacherClasses();
+
+            const restored =
+                teacherClasses.find(
+                    other =>
+                        other.id === item.id
+                );
+
+            if (restored) {
+                await selectTeacherClass(restored);
+            }
+        }
+        catch (error) {
+            alert(
+                error.code === "23505"
+                    ? classRestoreBlockedMessage(
+                        item.class_name,
+                        item.teacher_id === currentTeacherUser.id
+                    )
+                    : error.message
+            );
+        }
+        finally {
+            restoreClassButton.disabled =
+                false;
+        }
+    }
+);
+
+
+// Saves the year-end summary of a Class as a spreadsheet. If anything can't be
+// loaded, nothing is saved, so a summary is never missing work.
+async function downloadClassSummary(
+    item,
+    button
+) {
+    const label =
+        button.textContent;
+
+    button.disabled =
+        true;
+
+    button.textContent =
+        "Preparing…";
+
+    try {
+        if (!window.XLSX) {
+            throw new Error(
+                "The spreadsheet maker did not load. Refresh the page and try again."
+            );
+        }
+
+        const rows =
+            classSummaryRows(
+                await database.loadClassRecord(item.id)
+            );
+
+        if (!rows.length) {
+            alert(
+                `${classLabel(item)} has no students with Tasks yet, so there is nothing to put in a summary.`
+            );
+            return;
+        }
+
+        const sheet =
+            window.XLSX.utils.aoa_to_sheet([
+                CLASS_SUMMARY_HEADINGS,
+                ...rows
+            ]);
+
+        // Column widths, in characters.
+        sheet["!cols"] =
+            [15, 24, 30, 30, 13, 18, 12, 12, 60].map(
+                wch => ({ wch })
+            );
+
+        const workbook =
+            window.XLSX.utils.book_new();
+
+        window.XLSX.utils.book_append_sheet(
+            workbook,
+            sheet,
+            "Summary"
         );
 
-
-    if (restored) {
-
-        await selectTeacherClass(
-            restored
+        saveFile(
+            new Blob(
+                [
+                    window.XLSX.write(
+                        workbook,
+                        { bookType: "xlsx", type: "array" }
+                    )
+                ],
+                {
+                    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                }
+            ),
+            `${safePrintFileName(`${classLabel(item)} summary`)}.xlsx`
         );
     }
+    catch (error) {
+        console.error(error);
+
+        alert(
+            `The summary could not be made, so nothing was downloaded. ${error.message}`
+        );
+    }
+    finally {
+        button.disabled =
+            false;
+
+        button.textContent =
+            label;
+    }
 }
+
+
+downloadClassSummaryButton.addEventListener(
+    "click",
+    () =>
+        selectedTeacherClass &&
+        downloadClassSummary(
+            selectedTeacherClass,
+            downloadClassSummaryButton
+        )
+);
+
+
+downloadArchivedSummaryButton.addEventListener(
+    "click",
+    () =>
+        selectedArchivedClass &&
+        downloadClassSummary(
+            selectedArchivedClass,
+            downloadArchivedSummaryButton
+        )
+);
 
 
 createClassButton.addEventListener(
@@ -15569,12 +15849,11 @@ createClassButton.addEventListener(
                 );
         }
         catch (error) {
-            if (error.code === "23505") {
-                await restoreArchivedClass(name);
-                return;
-            }
-
-            alert(error.message);
+            alert(
+                error.code === "23505"
+                    ? classNameTakenMessage(name)
+                    : error.message
+            );
             return;
         }
 
@@ -15607,12 +15886,16 @@ async function selectTeacherClass(
         classItem;
 
 
-    noClassSelected.hidden =
-        true;
+    selectedArchivedClass =
+        null;
 
 
-    classEditor.hidden =
-        false;
+    showClassPanel(
+        classEditor
+    );
+
+
+    renderArchivedClassList();
 
 
     teacherClassHeading.textContent =
@@ -15823,7 +16106,10 @@ saveClassNameButton.addEventListener(
         catch (error) {
             alert(
                 error.code === "23505"
-                    ? "A class with this name already exists."
+                    ? classNameTakenMessage(
+                        name,
+                        selectedTeacherClass.teacher_id === currentTeacherUser.id
+                    )
                     : error.message
             );
             return;
@@ -15849,18 +16135,40 @@ archiveClassButton.addEventListener(
         }
 
 
-        if (
-            !confirm(
-                `Archive ${selectedTeacherClass.class_name}? Students will no longer see it on the login screen.`
-            )
-        ) {
+        const typed =
+            prompt(
+                `Archive ${selectedTeacherClass.class_name}? Students will no longer see it at sign-in. ` +
+                "Its Roster, maps and feedback are kept under Archived Classes.\n\n" +
+                "Which school year was it?",
+                String(suggestedSchoolYear())
+            );
+
+
+        if (typed === null) {
+
+            return;
+        }
+
+
+        const schoolYear =
+            readSchoolYear(typed);
+
+
+        if (!schoolYear) {
+
+            alert(
+                "Type the school year as four digits, such as 2026. The Class was not archived."
+            );
 
             return;
         }
 
 
         try {
-            await database.archiveClass(selectedTeacherClass.id);
+            await database.archiveClass(
+                selectedTeacherClass.id,
+                schoolYear
+            );
         }
         catch (error) {
             alert(error.message);
@@ -15872,12 +16180,9 @@ archiveClassButton.addEventListener(
             null;
 
 
-        noClassSelected.hidden =
-            false;
-
-
-        classEditor.hidden =
-            true;
+        showClassPanel(
+            noClassSelected
+        );
 
 
         await loadTeacherClasses();
@@ -16028,12 +16333,9 @@ deleteClassButton.addEventListener(
                 null;
 
 
-            noClassSelected.hidden =
-                false;
-
-
-            classEditor.hidden =
-                true;
+            showClassPanel(
+                noClassSelected
+            );
 
 
             setCloudStatus(

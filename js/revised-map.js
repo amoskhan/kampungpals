@@ -2623,50 +2623,12 @@ Not marked yet
         code
     ) {
 
-        let result;
-
-        if (
-            currentIdentityType ===
-            "guest"
-        ) {
-
-            result =
-                await sb.rpc(
-                    "guest_get_task_by_code",
-                    {
-                        p_code:
-                            code
-                    }
-                );
-        }
-
-        else {
-
-            result =
-                await sb.rpc(
-                    "student_get_task_by_code",
-                    {
-                        p_code:
-                            code,
-                        p_student_id:
-                            currentStudentProfile
-                                .student_id
-                    }
-                );
-        }
-
-        if (
-            result.error
-        ) {
-
-            throw result.error;
-        }
-
-        return Array.isArray(
-            result.data
-        )
-            ? result.data[0]
-            : result.data;
+        return currentIdentityType === "guest"
+            ? database.findTaskForGuest(code)
+            : database.findTaskForStudent(
+                code,
+                currentStudentProfile.student_id
+            );
     }
 
     async function openUnlockedTaskFolder(

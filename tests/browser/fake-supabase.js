@@ -6,7 +6,7 @@ Tests set it up before the app loads, through window.fakeSupabase:
 
 tables  rows by table name, used by sb.from(...)
 rpc     replies by function name: (args, tables) => data
-errors  errors to answer with, by table, function or sign-in call name.
+errors  errors to answer with, by table, function, sign-in or storage call name.
         Each is an error, or a function returning one (or null for none).
         For a table the function is given the kind of call, such as "insert".
 user    who is signed in when the app first opens. After that, signing in
@@ -49,7 +49,9 @@ Every call is recorded in window.fakeSupabase.calls.
                     (
                         kind === "in"
                             ? value.includes(row[column])
-                            : row[column] === value
+                            : kind === "not in"
+                                ? !value.includes(row[column])
+                                : row[column] === value
                     )
             );
         }
@@ -93,8 +95,17 @@ Every call is recorded in window.fakeSupabase.calls.
                 return { data: null, error: failure };
             }
 
+            // An upsert leaves out rows that are already there, if asked to.
+            const conflict =
+                state.op === "upsert" && state.options?.ignoreDuplicates
+                    ? state.options.onConflict.split(",")
+                    : null;
+            const isNew = item =>
+                !conflict ||
+                !rows.some(row => conflict.every(column => row[column] === item[column]));
+
             if (state.op === "insert" || state.op === "upsert") {
-                data = [].concat(state.payload).map(item => ({
+                data = [].concat(state.payload).filter(isNew).map(item => ({
                     id: `fake-${++nextId}`,
                     created_at: new Date(Date.now() + nextId).toISOString(),
                     ...item
@@ -135,6 +146,9 @@ Every call is recorded in window.fakeSupabase.calls.
                         state.filters.push([args[0], args[1], "eq"]);
                     } else if (method === "in") {
                         state.filters.push([args[0], args[1], "in"]);
+                    } else if (method === "not" && args[1] === "in") {
+                        // Written as "(a,b)", as in the real library.
+                        state.filters.push([args[0], args[2].slice(1, -1).split(","), "not in"]);
                     } else if (method === "order") {
                         state.sorts.push([args[0], args[1]?.ascending !== false]);
                     } else if (method === "single" || method === "maybeSingle") {
@@ -177,6 +191,17 @@ Every call is recorded in window.fakeSupabase.calls.
             : { data: reply(args), error: null };
     };
 
+    // One storage call, for one path or a list of them.
+    const storageCall = (name, reply) => async paths => {
+        fake.calls.push({ storage: name, paths });
+
+        const failure = errorFor(name);
+
+        return failure
+            ? { data: null, error: failure }
+            : { data: reply(paths), error: null };
+    };
+
     const signIn = user => {
         setUser(user);
         return { user, session: { user } };
@@ -204,13 +229,11 @@ Every call is recorded in window.fakeSupabase.calls.
 
         storage: {
             from: () => ({
-                upload: async path => ({ data: { path }, error: null }),
-                remove: async () => ({ data: [], error: null }),
-                createSignedUrl: async () => ({ data: { signedUrl: image }, error: null }),
-                createSignedUrls: async paths => ({
-                    data: paths.map(path => ({ path, signedUrl: image })),
-                    error: null
-                })
+                upload: storageCall("upload", path => ({ path })),
+                remove: storageCall("remove", () => []),
+                createSignedUrl: storageCall("createSignedUrl", () => ({ signedUrl: image })),
+                createSignedUrls: storageCall("createSignedUrls", paths =>
+                    paths.map(path => ({ path, signedUrl: image })))
             })
         },
 

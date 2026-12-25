@@ -3162,38 +3162,13 @@ async function getSignedReferenceUrl(
     }
 
 
-    const {
-        data,
-        error
-    } =
-        await sb
-
-            .storage
-
-            .from(
-                APP_CONFIG.referenceBucket
-            )
-
-            .createSignedUrl(
-                path,
-                3600
-            );
-
-
-    if (error) {
-
-        console.error(
-            error
-        );
-
+    try {
+        return await database.loadReferenceMapUrl(path);
+    }
+    catch (error) {
+        console.error(error);
         return "";
     }
-
-
-    return (
-        data?.signedUrl ||
-        ""
-    );
 }
 
 
@@ -14618,35 +14593,8 @@ async function openTaskFromCode(
             currentIdentityType === "guest"
         ) {
 
-            const taskResult =
-                await sb.rpc(
-
-                    "guest_get_task_by_code",
-
-                    {
-                        p_code:
-                            code
-                    }
-                );
-
-
-            if (
-                taskResult.error
-            ) {
-
-                throw taskResult.error;
-            }
-
-
             const task =
-
-                Array.isArray(
-                    taskResult.data
-                )
-
-                    ? taskResult.data[0]
-
-                    : taskResult.data;
+                await database.findTaskForGuest(code);
 
 
             if (!task) {
@@ -14708,37 +14656,11 @@ async function openTaskFromCode(
         }
 
 
-        const {
-            data,
-            error
-        } =
-            await sb.rpc(
-
-                "student_get_task_by_code",
-
-                {
-                    p_code:
-                        code,
-
-                    p_student_id:
-                        currentStudentProfile.student_id
-                }
-            );
-
-
-        if (error) {
-
-            throw error;
-        }
-
-
         const task =
-
-            Array.isArray(data)
-
-                ? data[0]
-
-                : data;
+            await database.findTaskForStudent(
+                code,
+                currentStudentProfile.student_id
+            );
 
 
         if (!task) {
@@ -18849,40 +18771,13 @@ addStudentButton.addEventListener(
 
 async function loadTeacherTasks() {
 
-    const {
-        data,
-        error
-    } =
-        await sb
-            .from(
-                "tasks"
-            )
-            .select("*")
-            .order(
-
-                "created_at",
-
-                {
-                    ascending:
-                        false
-                }
-            );
-
-
-    if (error) {
-
-        alert(
-            error.message
-        );
-
-
+    try {
+        teacherTasks = await database.loadTasks();
+    }
+    catch (error) {
+        alert(error.message);
         return;
     }
-
-
-    teacherTasks =
-        data ||
-        [];
 
 
     renderTeacherTaskList();
@@ -19044,86 +18939,56 @@ function escapeHtml(
 }
 
 
-createTaskButton.addEventListener(
+/*
+Creates a Task for the signed-in Teacher with a Task Code of its own, trying
+another code if one is taken.
+*/
+async function createTaskWithNewCode(
+    settings
+) {
 
-    "click",
+    for (let attempt = 0; attempt < 4; attempt++) {
 
-    async () => {
-
-        let result =
-            null;
-
-
-        for (
-            let i = 0;
-            i < 4 && !result;
-            i++
-        ) {
-
-            const code =
-                randomTaskCode();
-
-
-            const attempt =
-                await sb
-                    .from(
-                        "tasks"
-                    )
-                    .insert({
-
-                        teacher_id:
-                            currentTeacherUser.id,
-
-                        title:
-                            "New OE Mapping Task",
-
-                        task_code:
-                            code,
-
-                        instructions:
-                            "Create an abstract map using relative size and position.",
-
-                        allowed_tools: {
-                            ...DEFAULT_ALLOWED_TOOLS,
-                            reference_fit: "keep"
-                        },
-
-                        allow_guests:
-                            true
-                    })
-                    .select()
-                    .single();
-
-
-            if (
-                !attempt.error
-            ) {
-
-                result =
-                    attempt.data;
-            }
-
-            else if (
-                attempt.error.code !== "23505"
-            ) {
-
-                alert(
-                    attempt.error.message
-                );
-
-
-                return;
+        try {
+            return await database.createTask({
+                ...settings,
+                teacher_id: currentTeacherUser.id,
+                task_code: randomTaskCode()
+            });
+        }
+        catch (error) {
+            if (error.code !== "23505") {
+                throw error;
             }
         }
+    }
 
+    throw new Error(
+        "Could not generate a unique task code. Try again."
+    );
+}
 
-        if (!result) {
+createTaskButton.addEventListener(
+    "click",
+    async () => {
 
-            alert(
-                "Could not generate a unique task code. Try again."
-            );
+        let result;
 
-
+        try {
+            result =
+                await createTaskWithNewCode({
+                    title: "New OE Mapping Task",
+                    instructions:
+                        "Create an abstract map using relative size and position.",
+                    allowed_tools: {
+                        ...DEFAULT_ALLOWED_TOOLS,
+                        reference_fit: "keep"
+                    },
+                    allow_guests: true
+                });
+        }
+        catch (error) {
+            alert(error.message);
             return;
         }
 
@@ -19274,17 +19139,12 @@ async function loadHandInSummary(
             )
         );
 
-    const links =
-        rowsOrThrow(
-            await sb
-                .from("task_classes")
-                .select("class_id")
-                .eq("task_id", task.id)
-        );
+    const classIds =
+        await database.loadTaskClassIds(task.id);
 
     const classes =
-        links
-            .map(link => myClasses.get(link.class_id))
+        classIds
+            .map(classId => myClasses.get(classId))
             .filter(Boolean)
             .map(
                 item => ({
@@ -19759,22 +19619,8 @@ confirmFollowOnButton.addEventListener(
 
         try {
             // The same Classes, where this Teacher teaches them.
-            const classLinks =
-                await sb
-                    .from(
-                        "task_classes"
-                    )
-                    .select(
-                        "class_id"
-                    )
-                    .eq(
-                        "task_id",
-                        earlier.id
-                    );
-
-            if (classLinks.error) {
-                throw classLinks.error;
-            }
+            const earlierClassIds =
+                await database.loadTaskClassIds(earlier.id);
 
             const myClassIds =
                 new Set(
@@ -19784,82 +19630,28 @@ confirmFollowOnButton.addEventListener(
                 );
 
             const classIds =
-                (classLinks.data || [])
-                    .map(
-                        link => link.class_id
-                    )
-                    .filter(
-                        id => myClassIds.has(id)
-                    );
-
-            let created =
-                null;
-
-            for (
-                let i = 0;
-                i < 4 && !created;
-                i++
-            ) {
-                const attempt =
-                    await sb
-                        .from(
-                            "tasks"
-                        )
-                        .insert({
-                            ...followOnTaskSettings(
-                                earlier,
-                                {
-                                    title:
-                                        followOnTitleInput.value,
-                                    instructions:
-                                        followOnInstructionsInput.value
-                                }
-                            ),
-                            teacher_id:
-                                currentTeacherUser.id,
-                            task_code:
-                                randomTaskCode()
-                        })
-                        .select()
-                        .single();
-
-                if (!attempt.error) {
-                    created =
-                        attempt.data;
-                }
-                else if (
-                    attempt.error.code !== "23505"
-                ) {
-                    throw attempt.error;
-                }
-            }
-
-            if (!created) {
-                throw new Error(
-                    "Could not generate a unique task code. Try again."
+                earlierClassIds.filter(
+                    id => myClassIds.has(id)
                 );
-            }
+
+            const created =
+                await createTaskWithNewCode(
+                    followOnTaskSettings(
+                        earlier,
+                        {
+                            title:
+                                followOnTitleInput.value,
+                            instructions:
+                                followOnInstructionsInput.value
+                        }
+                    )
+                );
 
             if (classIds.length) {
-                const assigned =
-                    await sb
-                        .from(
-                            "task_classes"
-                        )
-                        .insert(
-                            classIds.map(
-                                classId => ({
-                                    task_id:
-                                        created.id,
-                                    class_id:
-                                        classId
-                                })
-                            )
-                        );
-
-                if (assigned.error) {
-                    throw assigned.error;
-                }
+                await database.addTaskToClasses(
+                    created.id,
+                    classIds
+                );
             }
 
             closeFollowOnModal();
@@ -19907,24 +19699,13 @@ async function loadTaskClassAssignments(
     }
 
 
-    const {
-        data,
-        error
-    } =
-        await sb
-            .from(
-                "task_classes"
-            )
-            .select(
-                "class_id"
-            )
-            .eq(
-                "task_id",
-                taskId
-            );
+    let classIds;
 
-
-    if (error) {
+    try {
+        classIds =
+            await database.loadTaskClassIds(taskId);
+    }
+    catch (error) {
 
         taskAssignedClasses.innerHTML =
             `
@@ -19938,22 +19719,8 @@ ${escapeHtml(error.message)}
     }
 
 
-    const assigned =
-        new Set(
-
-            (
-                data ||
-                []
-            ).map(
-
-                item =>
-                    item.class_id
-            )
-        );
-
-
     renderTaskClassAssignments(
-        assigned
+        new Set(classIds)
     );
 }
 
@@ -20282,116 +20049,25 @@ saveTaskSettingsButton.addEventListener(
 
         try {
 
-            const {
-                data,
-                error
-            } =
-                await sb
-                    .from(
-                        "tasks"
-                    )
-                    .update(
-                        payload
-                    )
-                    .eq(
-                        "id",
-                        selectedTeacherTask.id
-                    )
-                    .select()
-                    .single();
+            const saved =
+                await database.updateTask(
+                    selectedTeacherTask.id,
+                    payload
+                );
 
-
-            if (error) {
-
-                throw error;
-            }
-
-
-            if (
-                selectedClassIds.length
-            ) {
-
-                const addAssignments =
-                    await sb
-                        .from(
-                            "task_classes"
-                        )
-                        .upsert(
-
-                            selectedClassIds.map(
-                                classId => ({
-                                    task_id:
-                                        selectedTeacherTask.id,
-
-                                    class_id:
-                                        classId
-                                })
-                            ),
-
-                            {
-                                onConflict:
-                                    "task_id,class_id",
-
-                                ignoreDuplicates:
-                                    true
-                            }
-                        );
-
-
-                if (
-                    addAssignments.error
-                ) {
-
-                    throw addAssignments.error;
-                }
-            }
-
-
-            let removeAssignments =
-                sb
-                    .from(
-                        "task_classes"
-                    )
-                    .delete()
-                    .eq(
-                        "task_id",
-                        selectedTeacherTask.id
-                    );
-
-
-            if (
-                selectedClassIds.length
-            ) {
-
-                removeAssignments =
-                    removeAssignments.not(
-                        "class_id",
-                        "in",
-                        `(${selectedClassIds.join(",")})`
-                    );
-            }
-
-
-            const removeResult =
-                await removeAssignments;
-
-
-            if (
-                removeResult.error
-            ) {
-
-                throw removeResult.error;
-            }
-
+            await database.setTaskClasses(
+                selectedTeacherTask.id,
+                selectedClassIds
+            );
 
             selectedTeacherTask =
-                data;
+                saved;
 
             updateReferenceUnsaved();
 
 
             teacherTaskHeading.textContent =
-                data.title;
+                saved.title;
 
 
             await loadTeacherTasks();
@@ -20678,55 +20354,14 @@ deleteTaskButton.addEventListener(
                 )
             ) {
 
-                const referenceDelete =
-                    await sb
-                        .storage
-                        .from(
-                            APP_CONFIG.referenceBucket
-                        )
-                        .remove([
-                            referencePath
-                        ]);
-
-
-                if (
-                    referenceDelete.error
-                ) {
-
-                    console.warn(
-                        "Could not remove the task's reference image:",
-                        referenceDelete.error
-                    );
-                }
+                await deleteReferenceImage(referencePath);
             }
 
 
-            const taskDelete =
-                await sb
-                    .from(
-                        "tasks"
-                    )
-                    .delete()
-                    .eq(
-                        "id",
-                        taskId
-                    )
-                    .select(
-                        "id"
-                    );
+            const wasDeleted =
+                await database.deleteTask(taskId);
 
-
-            if (
-                taskDelete.error
-            ) {
-
-                throw taskDelete.error;
-            }
-
-
-            if (
-                !taskDelete.data?.length
-            ) {
+            if (!wasDeleted) {
 
                 throw new Error(
                     "This task could not be deleted. You may no longer have access to it."
@@ -21578,8 +21213,23 @@ referenceCropReset.addEventListener(
     }
 );
 
-teacherReferenceFile.addEventListener(
+// An image that can't be deleted is left behind: nothing uses it any more.
+async function deleteReferenceImage(
+    path
+) {
 
+    try {
+        await database.deleteReferenceMap(path);
+    }
+    catch (error) {
+        console.warn(
+            "Could not remove the task's reference image:",
+            error
+        );
+    }
+}
+
+teacherReferenceFile.addEventListener(
     "change",
 
     async () => {
@@ -21621,79 +21271,29 @@ teacherReferenceFile.addEventListener(
             `${currentTeacherUser.id}/${selectedTeacherTask.id}/${Date.now()}-${safeFileName(file.name)}`;
 
 
-        const upload =
-            await sb
-                .storage
-                .from(
-                    APP_CONFIG.referenceBucket
-                )
-                .upload(
+        let old;
 
-                    path,
+        try {
+            await database.uploadReferenceMap(path, file);
 
-                    file,
+            old =
+                selectedTeacherTask
+                    .reference_path;
 
+            selectedTeacherTask =
+                await database.updateTask(
+                    selectedTeacherTask.id,
                     {
-                        upsert:
-                            false,
-
-                        contentType:
-                            file.type
+                        reference_path: path,
+                        allowed_tools:
+                            toolsWithoutReferenceCrops()
                     }
                 );
-
-
-        if (
-            upload.error
-        ) {
-
-            alert(
-                upload.error.message
-            );
-
-
+        }
+        catch (error) {
+            alert(error.message);
             return;
         }
-
-
-        const old =
-            selectedTeacherTask
-                .reference_path;
-
-
-        const updated =
-            await sb
-                .from(
-                    "tasks"
-                )
-                .update({
-                    reference_path: path,
-                    allowed_tools:
-                        toolsWithoutReferenceCrops()
-                })
-                .eq(
-                    "id",
-                    selectedTeacherTask.id
-                )
-                .select()
-                .single();
-
-
-        if (
-            updated.error
-        ) {
-
-            alert(
-                updated.error.message
-            );
-
-
-            return;
-        }
-
-
-        selectedTeacherTask =
-            updated.data;
 
 
         if (
@@ -21705,14 +21305,7 @@ teacherReferenceFile.addEventListener(
             )
         ) {
 
-            await sb
-                .storage
-                .from(
-                    APP_CONFIG.referenceBucket
-                )
-                .remove([
-                    old
-                ]);
+            await deleteReferenceImage(old);
         }
 
 
@@ -21756,33 +21349,21 @@ removeReferenceButton.addEventListener(
                 .reference_path;
 
 
-        const updated =
-            await sb
-                .from(
-                    "tasks"
-                )
-                .update({
-                    reference_path: null,
-                    allowed_tools:
-                        toolsWithoutReferenceCrops()
-                })
-                .eq(
-                    "id",
-                    selectedTeacherTask.id
-                )
-                .select()
-                .single();
+        let updated;
 
-
-        if (
-            updated.error
-        ) {
-
-            alert(
-                updated.error.message
-            );
-
-
+        try {
+            updated =
+                await database.updateTask(
+                    selectedTeacherTask.id,
+                    {
+                        reference_path: null,
+                        allowed_tools:
+                            toolsWithoutReferenceCrops()
+                    }
+                );
+        }
+        catch (error) {
+            alert(error.message);
             return;
         }
 
@@ -21794,19 +21375,12 @@ removeReferenceButton.addEventListener(
                 selectedTeacherTask.id
             )
         ) {
-            await sb
-                .storage
-                .from(
-                    APP_CONFIG.referenceBucket
-                )
-                .remove([
-                    path
-                ]);
+            await deleteReferenceImage(path);
         }
 
 
         selectedTeacherTask =
-            updated.data;
+            updated;
 
 
         await reloadTeacherTaskKeepingEdits(
@@ -26583,23 +26157,12 @@ async function continueInFollowOnTask(
     const guest =
         currentIdentityType === "guest";
 
-    const [task] =
+    const task =
         guest
-            ? await followOnRows(
-                "guest_get_task_by_code",
-                {
-                    p_code:
-                        code
-                }
-            )
-            : await followOnRows(
-                "student_get_task_by_code",
-                {
-                    p_code:
-                        code,
-                    p_student_id:
-                        currentStudentProfile.student_id
-                }
+            ? await database.findTaskForGuest(code)
+            : await database.findTaskForStudent(
+                code,
+                currentStudentProfile.student_id
             );
 
     if (!task) {

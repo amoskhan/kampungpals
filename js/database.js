@@ -1,6 +1,6 @@
 /*
-Database: every call the app makes to Supabase for signing in, Classes and
-Rosters. The rest are moving here one area at a time
+Database: every call the app makes to Supabase for signing in, Classes,
+Rosters, Tasks and Reference Maps. The rest are moving here one area at a time
 (docs/specs/safer-changes.md).
 Until they have, app.js and revised-map.js also use sb directly.
 
@@ -399,6 +399,152 @@ const database = (() => {
         ) || [];
     }
 
+    /* ---------- Tasks ---------- */
+
+    // The Teacher's Tasks, newest first.
+    async function loadTasks() {
+        return dataFrom(
+            await sb
+                .from("tasks")
+                .select("*")
+                .order("created_at", { ascending: false })
+        ) || [];
+    }
+
+    // Throws an error with code 23505 if the Task Code is taken.
+    async function createTask(task) {
+        return dataFrom(
+            await sb
+                .from("tasks")
+                .insert(task)
+                .select()
+                .single()
+        );
+    }
+
+    // Returns the Task with its changes.
+    async function updateTask(taskId, changes) {
+        return dataFrom(
+            await sb
+                .from("tasks")
+                .update(changes)
+                .eq("id", taskId)
+                .select()
+                .single()
+        );
+    }
+
+    // Returns false if nothing was deleted, such as when the Teacher no longer
+    // has access to the Task.
+    async function deleteTask(taskId) {
+        const deleted = dataFrom(
+            await sb
+                .from("tasks")
+                .delete()
+                .eq("id", taskId)
+                .select("id")
+        );
+
+        return Boolean(deleted?.length);
+    }
+
+    // The Classes a Task is set for.
+    async function loadTaskClassIds(taskId) {
+        const links = dataFrom(
+            await sb
+                .from("task_classes")
+                .select("class_id")
+                .eq("task_id", taskId)
+        ) || [];
+
+        return links.map(link => link.class_id);
+    }
+
+    // Leaves the Classes it is already set for as they are.
+    async function addTaskToClasses(taskId, classIds) {
+        dataFrom(
+            await sb
+                .from("task_classes")
+                .upsert(
+                    classIds.map(classId => ({
+                        task_id: taskId,
+                        class_id: classId
+                    })),
+                    {
+                        onConflict: "task_id,class_id",
+                        ignoreDuplicates: true
+                    }
+                )
+        );
+    }
+
+    // Sets a Task for these Classes and no others.
+    async function setTaskClasses(taskId, classIds) {
+        if (classIds.length) {
+            await addTaskToClasses(taskId, classIds);
+        }
+
+        const others = sb
+            .from("task_classes")
+            .delete()
+            .eq("task_id", taskId);
+
+        dataFrom(
+            await (
+                classIds.length
+                    ? others.not("class_id", "in", `(${classIds.join(",")})`)
+                    : others
+            )
+        );
+    }
+
+    // The Task with this code, if it is set for the student's Class, or null.
+    async function findTaskForStudent(code, studentId) {
+        return firstRow(
+            dataFrom(
+                await sb.rpc("student_get_task_by_code", {
+                    p_code: code,
+                    p_student_id: studentId
+                })
+            )
+        );
+    }
+
+    // The Task with this code, if it allows Guests, or null.
+    async function findTaskForGuest(code) {
+        return firstRow(
+            dataFrom(
+                await sb.rpc("guest_get_task_by_code", { p_code: code })
+            )
+        );
+    }
+
+    /* ---------- Reference Maps ---------- */
+
+    const referenceMaps = () => sb.storage.from(APP_CONFIG.referenceBucket);
+
+    // An address for showing the image, which works for an hour.
+    async function loadReferenceMapUrl(path) {
+        const data = dataFrom(
+            await referenceMaps().createSignedUrl(path, 3600)
+        );
+
+        return data?.signedUrl || "";
+    }
+
+    async function uploadReferenceMap(path, file) {
+        dataFrom(
+            await referenceMaps().upload(path, file, {
+                upsert: false,
+                contentType: file.type
+            })
+        );
+    }
+
+    async function deleteReferenceMap(path) {
+        dataFrom(await referenceMaps().remove([path]));
+    }
+
     return {
         signedInTeacher,
         signInTeacher,
@@ -428,6 +574,18 @@ const database = (() => {
         removeStudent,
         restoreStudents,
         clearRegisterNumber,
-        loadClassmates
+        loadClassmates,
+        loadTasks,
+        createTask,
+        updateTask,
+        deleteTask,
+        loadTaskClassIds,
+        addTaskToClasses,
+        setTaskClasses,
+        findTaskForStudent,
+        findTaskForGuest,
+        loadReferenceMapUrl,
+        uploadReferenceMap,
+        deleteReferenceMap
     };
 })();

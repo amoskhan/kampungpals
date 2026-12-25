@@ -96,7 +96,7 @@ kampungpals/
 │   ├── reference-fit.js    # how a Reference Map fills the map area
 │   ├── follow-on.js        # rules and wording for Follow-on Tasks
 │   ├── map-downloads.js    # file names, sizes and formats for map downloads
-│   ├── database.js         # calls to Supabase (sign-in, Classes and Rosters so far)
+│   ├── database.js         # calls to Supabase (sign-in, Classes, Rosters, Tasks and Reference Maps so far)
 │   ├── app.js              # the main app
 │   ├── map-tools.js        # extra drawing tools and Review comments
 │   ├── revised-map.js      # Task folders and Revised Maps

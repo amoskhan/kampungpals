@@ -98,7 +98,7 @@ for (const [tool, lit] of [
 const bar = page => page.locator("#oe-enhance-context-toolbar");
 const choose = (page, kind, id) =>
     page.evaluate(([type, key]) => {
-        selectedItem = { kind: type, id: key };
+        mapState.select(type, key);
         renderAll();
     }, [kind, id]);
 
@@ -107,7 +107,7 @@ test("the toolbar for a selected item is hidden until one is chosen", async ({ p
     await expect(bar(page)).toBeHidden();
     await choose(page, "shape", 1);
     await expect(bar(page)).toBeVisible();
-    await page.evaluate(() => { selectedItem = null; renderAll(); });
+    await page.evaluate(() => { mapState.selectNothing(); renderAll(); });
     await expect(bar(page)).toBeHidden();
 });
 
@@ -133,7 +133,7 @@ test("offers Paste once something is copied, and pastes it", async ({ page }) =>
     await choose(page, "hazard", 1);
     await page.getByRole("button", { name: "Copy selected item" }).click();
     await page.getByRole("button", { name: "Paste copied item" }).click();
-    expect(await page.evaluate(() => hazards.length)).toBe(2);
+    expect(await page.evaluate(() => mapState.hazards.length)).toBe(2);
 });
 
 test("offers no actions on a View-only device", async ({ page }) => {

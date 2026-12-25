@@ -116,7 +116,7 @@ async function drawLandmark(page) {
     await page.mouse.move(x, y + 4);
     await page.mouse.up();
 
-    return page.evaluate(() => shapes.length);
+    return page.evaluate(() => mapState.shapes.length);
 }
 
 module.exports = {

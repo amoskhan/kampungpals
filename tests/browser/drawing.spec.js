@@ -53,7 +53,7 @@ async function open(page, arg = {}) {
 
 // The whole map as it would be saved, without waiting for a save.
 const map = page => page.evaluate(() => {
-    const { shapes, routes, hazards } = serialiseMap();
+    const { shapes, routes, hazards } = mapState.toSave();
     return JSON.parse(JSON.stringify({ shapes, routes, hazards }));
 });
 const undoButton = page => page.locator("#undoButton");

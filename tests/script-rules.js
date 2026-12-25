@@ -140,6 +140,25 @@ function databaseProblems(order, scripts) {
             `${script}: this calls Supabase itself. Add an action to js/database.js and call that instead.`);
 }
 
+/*
+Only map-state.js may change the open map. It freezes the lists and items, but
+in most scripts, setting something on a frozen item does nothing and gives no
+error. This catches the usual ways of doing that.
+*/
+function mapProblems(order, scripts) {
+    const patterns = [
+        /\bmapState\s*\.\s*(?:shapes|routes|hazards)(?:\[[^\]]*\])?(?:\s*\.\s*\w+)?\s*(?:[-+*/]|\|\||&&|\?\?)?=(?![=>])/,
+        /\bmapState\s*\.\s*(?:shapes|routes|hazards)\s*\.\s*(?:push|pop|shift|unshift|splice|sort|reverse|fill)\(/,
+        /(?<![\w$.])(?:shape|landmark|route|hazard)\s*\.\s*\w+\s*(?:[-+*/]|\|\||&&|\?\?)?=(?![=>])/
+    ];
+
+    return order
+        .filter(script => script !== "map-state.js")
+        .filter(script => patterns.some(pattern => pattern.test(withoutComments(scripts[script]))))
+        .map(script =>
+            `${script}: this changes the open map itself. Use mapState.update, add or remove instead.`);
+}
+
 // The text under one "## " heading of the guide.
 function section(guide, heading) {
     const [, text = ""] = guide.split(new RegExp(`^## ${heading}\\s*$`, "m"));
@@ -188,6 +207,7 @@ function scriptProblems({ html, scripts, guide }) {
         ...orderProblems(guide, order),
         ...untraceableProblems(found, scripts),
         ...databaseProblems(found, scripts),
+        ...mapProblems(found, scripts),
         ...overrideProblems(found, scripts)
     ];
 }

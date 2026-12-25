@@ -57,7 +57,7 @@ These need only [Node.js](https://nodejs.org), and have been run on version 22:
 node --test
 ```
 
-They cover the logic in `js/project-access.js`, `js/reference-fit.js`, `js/follow-on.js` and `js/map-downloads.js`. They also check the scripts themselves: that the `?v=` numbers match, and that [CLAUDE.md](CLAUDE.md) lists the right script order, that no script replaces another's functions, and that only `js/database.js` calls Supabase.
+They cover the logic in `js/project-access.js`, `js/reference-fit.js`, `js/follow-on.js`, `js/map-downloads.js` and `js/map-state.js`. They also check the scripts themselves: that the `?v=` numbers match, and that [CLAUDE.md](CLAUDE.md) lists the right script order, that no script replaces another's functions, that only `js/database.js` calls Supabase, and that only `js/map-state.js` changes the open map.
 
 ### Database tests
 
@@ -97,6 +97,7 @@ kampungpals/
 │   ├── follow-on.js        # rules and wording for Follow-on Tasks
 │   ├── map-downloads.js    # file names, sizes and formats for map downloads
 │   ├── database.js         # every call to Supabase
+│   ├── map-state.js        # the open map, and undo
 │   ├── app.js              # the main app
 │   ├── review.js           # marking a map, and what a student sees of their Review
 │   ├── map-tools.js        # extra drawing tools

@@ -141,6 +141,29 @@ for (const code of [
     });
 }
 
+for (const code of [
+    "mapState.shapes.push(item);",
+    "mapState.hazards = [];",
+    "mapState.routes[0].width += 2;",
+    'shape.fill = "#fff";',
+    "route.points = [];"
+]) {
+    test(`changing the open map outside map-state.js is a problem: ${code}`, () => {
+        assert.deepEqual(scriptProblems(withExtra(code)), [
+            "extra.js: this changes the open map itself. Use mapState.update, add or remove instead."
+        ]);
+    });
+}
+
+for (const code of [
+    "if (shape.id === 1 && mapState.shapes.length === 2) { draw(mapState.routes.map(item => item)); }",
+    'mapState.update("shape", shape.id, { fill });'
+]) {
+    test(`reading the map, or asking map-state.js to change it, is allowed: ${code}`, () => {
+        assert.deepEqual(scriptProblems(withExtra(code)), []);
+    });
+}
+
 test("database.js may call Supabase, and other scripts may mention it", () => {
     const { html, scripts, guide } = app();
 

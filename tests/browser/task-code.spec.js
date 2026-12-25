@@ -45,7 +45,12 @@ function setUp(arg) {
         student_list_task_roster: args => findTask(args).length ? [ali] : [],
         student_select_profile: () => [ali],
         student_current_profile: () => [ali],
-        student_list_roster: () => [{ id: "student-1", student_name: "Ali", register_no: 1 }],
+        student_list_roster: ({ p_class_id }) => p_class_id === "class-1"
+            ? [
+                { id: "student-1", student_name: "Ali", register_no: 1 },
+                { id: "student-2", student_name: "Bea", register_no: 2 }
+            ]
+            : [],
         guest_create_profile: ({ p_guest_name }) => [{ guest_id: "guest-1", guest_name: p_guest_name, guest_code: "4821" }],
         student_get_task_by_code: findTask,
         guest_get_task_by_code: findTask,
@@ -329,4 +334,43 @@ test("a Task Code typed while My Projects is still loading isn't wiped", async (
         await window.returned;
     });
     await expect(codeBox(page)).toHaveValue("NEW1");
+});
+
+test.describe("choosing a Group", () => {
+    const options = page => page.locator("#groupMembersList .group-member-option");
+
+    async function askForGroup(page) {
+        await signInAsAli(page);
+        await closeTaskFolder(page);
+        await codeBox(page).fill("NEW1");
+        await codeButton(page).click();
+    }
+
+    test("lists the student's Class, with the student already chosen", async ({ page }) => {
+        const errors = await open(page);
+        await askForGroup(page);
+
+        await expect(options(page)).toHaveText([/Ali\s+· You/, /Bea/]);
+        await expect(options(page).nth(0).locator("input")).toBeChecked();
+        await expect(options(page).nth(0).locator("input")).toBeDisabled();
+        await expect(options(page).nth(1).locator("input")).not.toBeChecked();
+        expect(errors).toEqual([]);
+    });
+
+    test("says why when the Class can't be loaded, and can be tried again", async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => {
+            window.fakeSupabase.errors.student_list_roster = { message: "The database is down" };
+        });
+        await askForGroup(page);
+
+        await expect(page.getByText("This Task couldn't be opened. The database is down")).toBeVisible();
+        await expect(page.locator("#groupModal")).toBeHidden();
+
+        await page.evaluate(() => { window.fakeSupabase.errors = {}; });
+        await page.getByRole("button", { name: "Switch Task" }).click();
+        await codeBox(page).fill("NEW1");
+        await codeButton(page).click();
+        await expect(options(page)).toHaveCount(2);
+    });
 });

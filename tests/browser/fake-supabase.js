@@ -8,6 +8,7 @@ tables  rows by table name, used by sb.from(...)
 rpc     replies by function name: (args, tables) => data
 errors  errors to answer with, by table, function or sign-in call name.
         Each is an error, or a function returning one (or null for none).
+        For a table the function is given the kind of call, such as "insert".
 user    who is signed in when the app first opens. After that, signing in
         and out is remembered when the page reloads, as in the real library.
 
@@ -25,10 +26,10 @@ Every call is recorded in window.fakeSupabase.calls.
 
     let nextId = 0;
 
-    const errorFor = name => {
+    const errorFor = (name, op) => {
         const error = fake.errors[name];
 
-        return (typeof error === "function" ? error() : error) || null;
+        return (typeof error === "function" ? error(op) : error) || null;
     };
 
     function query(table) {
@@ -37,6 +38,7 @@ Every call is recorded in window.fakeSupabase.calls.
             payload: null,
             options: undefined,
             filters: [],
+            sorts: [],
             single: false
         };
 
@@ -50,6 +52,25 @@ Every call is recorded in window.fakeSupabase.calls.
                             : row[column] === value
                     )
             );
+        }
+
+        // Like the real library: the first column sorts first, nulls last.
+        function compare(a, b) {
+            for (const [column, ascending] of state.sorts) {
+                const [x, y] = [a[column] ?? null, b[column] ?? null];
+
+                if (x === y) {
+                    continue;
+                }
+
+                if (x === null || y === null) {
+                    return x === null ? 1 : -1;
+                }
+
+                return (x < y ? -1 : 1) * (ascending ? 1 : -1);
+            }
+
+            return 0;
         }
 
         function run() {
@@ -66,7 +87,7 @@ Every call is recorded in window.fakeSupabase.calls.
                 options: state.options
             });
 
-            const failure = errorFor(table);
+            const failure = errorFor(table, state.op);
 
             if (failure) {
                 return { data: null, error: failure };
@@ -86,7 +107,7 @@ Every call is recorded in window.fakeSupabase.calls.
                 data = rows.filter(matches);
                 fake.tables[table] = rows.filter(row => !matches(row));
             } else {
-                data = rows.filter(matches);
+                data = rows.filter(matches).sort(compare);
             }
 
             data = JSON.parse(JSON.stringify(data));
@@ -114,6 +135,8 @@ Every call is recorded in window.fakeSupabase.calls.
                         state.filters.push([args[0], args[1], "eq"]);
                     } else if (method === "in") {
                         state.filters.push([args[0], args[1], "in"]);
+                    } else if (method === "order") {
+                        state.sorts.push([args[0], args[1]?.ascending !== false]);
                     } else if (method === "single" || method === "maybeSingle") {
                         state.single = true;
                     }

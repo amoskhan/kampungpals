@@ -14820,30 +14820,10 @@ async function showGroupSelection() {
         !currentStudentRoster.length
     ) {
 
-        const {
-            data,
-            error
-        } =
-            await sb.rpc(
-
-                "student_list_roster",
-
-                {
-                    p_class_id:
-                        currentStudentProfile.class_id
-                }
-            );
-
-
-        if (error) {
-
-            throw error;
-        }
-
-
         currentStudentRoster =
-            data ||
-            [];
+            await database.loadClassmates(
+                currentStudentProfile.class_id
+            );
     }
 
 
@@ -17295,44 +17275,13 @@ async function loadTeacherClasses() {
     }
 
 
-    const {
-        data,
-        error
-    } =
-        await sb
-            .from(
-                "classes"
-            )
-            .select("*")
-            .eq(
-                "active",
-                true
-            )
-            .order(
-
-                "class_name",
-
-                {
-                    ascending:
-                        true
-                }
-            );
-
-
-    if (error) {
-
-        alert(
-            error.message
-        );
-
-
+    try {
+        teacherClasses = await database.loadClasses();
+    }
+    catch (error) {
+        alert(error.message);
         return;
     }
-
-
-    teacherClasses =
-        data ||
-        [];
 
 
     const classIds =
@@ -17350,56 +17299,18 @@ async function loadTeacherClasses() {
         classIds.length
     ) {
 
-        const studentsResult =
-            await sb
-                .from(
-                    "students"
-                )
-                .select(
-                    "id,class_id"
-                )
-                .in(
-                    "class_id",
-                    classIds
-                )
-                .eq(
-                    "active",
-                    true
-                );
+        try {
+            const students = await database.loadStudents(classIds);
 
-
-        if (
-            studentsResult.error
-        ) {
-
-            alert(
-                studentsResult.error.message
-            );
-        }
-
-        else {
-
-            (
-                studentsResult.data ||
-                []
-            ).forEach(
-
+            students.forEach(
                 student => {
-
-                    counts[
-                        student.class_id
-                    ] =
-
-                        (
-                            counts[
-                                student.class_id
-                            ] ||
-                            0
-                        ) +
-
-                        1;
+                    counts[student.class_id] =
+                        (counts[student.class_id] || 0) + 1;
                 }
             );
+        }
+        catch (error) {
+            alert(error.message);
         }
     }
 
@@ -17552,27 +17463,18 @@ async function restoreArchivedClass(
     name
 ) {
 
-    const {
-        data: archived
-    } =
-        await sb
-            .from(
-                "classes"
-            )
-            .select("*")
-            .eq(
-                "teacher_id",
-                currentTeacherUser.id
-            )
-            .eq(
-                "class_name",
+    let archived = null;
+
+    try {
+        archived =
+            await database.findArchivedClass(
+                currentTeacherUser.id,
                 name
-            )
-            .eq(
-                "active",
-                false
-            )
-            .maybeSingle();
+            );
+    }
+    catch (error) {
+        console.error(error);
+    }
 
 
     if (!archived) {
@@ -17596,29 +17498,11 @@ async function restoreArchivedClass(
     }
 
 
-    const {
-        error
-    } =
-        await sb
-            .from(
-                "classes"
-            )
-            .update({
-                active: true
-            })
-            .eq(
-                "id",
-                archived.id
-            );
-
-
-    if (error) {
-
-        alert(
-            error.message
-        );
-
-
+    try {
+        await database.restoreClass(archived.id);
+    }
+    catch (error) {
+        alert(error.message);
         return;
     }
 
@@ -17663,50 +17547,22 @@ createClassButton.addEventListener(
         }
 
 
-        const {
-            data,
-            error
-        } =
-            await sb
-                .from(
-                    "classes"
-                )
-                .insert({
+        let newClass;
 
-                    teacher_id:
-                        currentTeacherUser.id,
-
-                    class_name:
-                        name,
-
-                    active:
-                        true
-                })
-                .select()
-                .single();
-
-
-        if (
-            error &&
-            error.code === "23505"
-        ) {
-
-            await restoreArchivedClass(
-                name
-            );
-
-
-            return;
+        try {
+            newClass =
+                await database.createClass(
+                    currentTeacherUser.id,
+                    name
+                );
         }
+        catch (error) {
+            if (error.code === "23505") {
+                await restoreArchivedClass(name);
+                return;
+            }
 
-
-        if (error) {
-
-            alert(
-                error.message
-            );
-
-
+            alert(error.message);
             return;
         }
 
@@ -17716,10 +17572,8 @@ createClassButton.addEventListener(
 
         const created =
             teacherClasses.find(
-
                 item =>
-                    item.id ===
-                    data.id
+                    item.id === newClass.id
             );
 
 
@@ -17777,60 +17631,14 @@ async function selectTeacherClass(
         true;
 
 
-    const {
-        data,
-        error
-    } =
-        await sb
-            .from(
-                "students"
-            )
-            .select("*")
-            .eq(
-                "class_id",
-                classItem.id
-            )
-            .eq(
-                "active",
-                true
-            )
-            .order(
-
-                "register_no",
-
-                {
-                    ascending:
-                        true,
-
-                    nullsFirst:
-                        false
-                }
-            )
-            .order(
-
-                "student_name",
-
-                {
-                    ascending:
-                        true
-                }
-            );
-
-
-    if (error) {
-
-        alert(
-            error.message
-        );
-
-
+    try {
+        selectedClassRoster =
+            await database.loadRoster(classItem.id);
+    }
+    catch (error) {
+        alert(error.message);
         return;
     }
-
-
-    selectedClassRoster =
-        data ||
-        [];
 
 
     teacherClassCount.textContent =
@@ -17935,29 +17743,11 @@ ${escapeHtml(student.student_name)}
                     }
 
 
-                    const {
-                        error
-                    } =
-                        await sb
-                            .from(
-                                "students"
-                            )
-                            .update({
-                                active: false
-                            })
-                            .eq(
-                                "id",
-                                student.id
-                            );
-
-
-                    if (error) {
-
-                        alert(
-                            error.message
-                        );
-
-
+                    try {
+                        await database.removeStudent(student.id);
+                    }
+                    catch (error) {
+                        alert(error.message);
                         return;
                     }
 
@@ -18011,43 +17801,21 @@ saveClassNameButton.addEventListener(
         }
 
 
-        const {
-            data,
-            error
-        } =
-            await sb
-                .from(
-                    "classes"
-                )
-                .update({
-                    class_name: name
-                })
-                .eq(
-                    "id",
-                    selectedTeacherClass.id
-                )
-                .select()
-                .single();
-
-
-        if (error) {
-
+        try {
+            selectedTeacherClass =
+                await database.renameClass(
+                    selectedTeacherClass.id,
+                    name
+                );
+        }
+        catch (error) {
             alert(
-
                 error.code === "23505"
-
                     ? "A class with this name already exists."
-
                     : error.message
             );
-
-
             return;
         }
-
-
-        selectedTeacherClass =
-            data;
 
 
         await loadTeacherClasses();
@@ -18079,29 +17847,11 @@ archiveClassButton.addEventListener(
         }
 
 
-        const {
-            error
-        } =
-            await sb
-                .from(
-                    "classes"
-                )
-                .update({
-                    active: false
-                })
-                .eq(
-                    "id",
-                    selectedTeacherClass.id
-                );
-
-
-        if (error) {
-
-            alert(
-                error.message
-            );
-
-
+        try {
+            await database.archiveClass(selectedTeacherClass.id);
+        }
+        catch (error) {
+            alert(error.message);
             return;
         }
 
@@ -18158,29 +17908,13 @@ async function findClassProjectIds(
     );
 
 
-    const roster =
-        await sb
-            .from(
-                "students"
-            )
-            .select(
-                "id"
-            )
-            .eq(
-                "class_id",
-                classId
-            );
-
-    if (
-        roster.error
-    ) {
-        throw roster.error;
-    }
+    const everyone =
+        await database.loadEveryStudent(classId);
 
     const studentIds =
-        (roster.data || []).map(
-            row =>
-                row.id
+        everyone.map(
+            student =>
+                student.id
         );
 
     if (
@@ -18320,29 +18054,10 @@ deleteClassButton.addEventListener(
             }
 
 
-            const classDelete =
-                await sb
-                    .from(
-                        "classes"
-                    )
-                    .delete()
-                    .eq(
-                        "id",
-                        classItem.id
-                    )
-                    .select(
-                        "id"
-                    );
+            const wasDeleted =
+                await database.deleteClass(classItem.id);
 
-            if (
-                classDelete.error
-            ) {
-                throw classDelete.error;
-            }
-
-            if (
-                !classDelete.data?.length
-            ) {
+            if (!wasDeleted) {
 
                 throw new Error(
                     "This class could not be deleted. You may no longer have access to it."
@@ -18772,33 +18487,10 @@ importClassListButton.addEventListener(
 
         try {
 
-            const allExistingResult =
-                await sb
-                    .from(
-                        "students"
-                    )
-                    .select(
-                        "id,student_name,register_no,active"
-                    )
-                    .eq(
-                        "class_id",
-                        selectedTeacherClass.id
-                    );
-
-
-            if (
-                allExistingResult.error
-            ) {
-
-                throw allExistingResult.error;
-            }
-
-
             const allExisting =
-
-                allExistingResult.data ||
-
-                [];
+                await database.loadEveryStudent(
+                    selectedTeacherClass.id
+                );
 
 
             const byName =
@@ -18898,22 +18590,7 @@ importClassListButton.addEventListener(
                 toInsert.length
             ) {
 
-                const insertResult =
-                    await sb
-                        .from(
-                            "students"
-                        )
-                        .insert(
-                            toInsert
-                        );
-
-
-                if (
-                    insertResult.error
-                ) {
-
-                    throw insertResult.error;
-                }
+                await database.addStudents(toInsert);
             }
 
 
@@ -18921,26 +18598,7 @@ importClassListButton.addEventListener(
                 toReactivate.length
             ) {
 
-                const reactivateResult =
-                    await sb
-                        .from(
-                            "students"
-                        )
-                        .update({
-                            active: true
-                        })
-                        .in(
-                            "id",
-                            toReactivate
-                        );
-
-
-                if (
-                    reactivateResult.error
-                ) {
-
-                    throw reactivateResult.error;
-                }
+                await database.restoreStudents(toReactivate);
             }
 
 
@@ -19054,43 +18712,23 @@ addStudentButton.addEventListener(
         }
 
 
-        const existingResult =
-            await sb
-                .from(
-                    "students"
-                )
-                .select("*")
-                .eq(
-                    "class_id",
-                    selectedTeacherClass.id
-                )
-                .eq(
-                    "student_name",
+        let existing;
+
+        try {
+            existing =
+                await database.findStudentByName(
+                    selectedTeacherClass.id,
                     name
-                )
-                .maybeSingle();
-
-
-        if (
-            existingResult.error
-        ) {
-
-            alert(
-                existingResult.error.message
-            );
-
-
+                );
+        }
+        catch (error) {
+            alert(error.message);
             return;
         }
 
+        if (existing) {
 
-        if (
-            existingResult.data
-        ) {
-
-            if (
-                existingResult.data.active
-            ) {
+            if (existing.active) {
 
                 alert(
                     "That student is already in this class."
@@ -19101,64 +18739,29 @@ addStudentButton.addEventListener(
             }
 
 
-            const {
-                error
-            } =
-                await sb
-                    .from(
-                        "students"
-                    )
-                    .update({
-                        active: true
-                    })
-                    .eq(
-                        "id",
-                        existingResult.data.id
-                    );
-
-
-            if (error) {
-
-                alert(
-                    error.message
-                );
-
-
+            try {
+                await database.restoreStudents([existing.id]);
+            }
+            catch (error) {
+                alert(error.message);
                 return;
             }
         }
 
         else {
 
-            const everyoneResult =
-                await sb
-                    .from(
-                        "students"
-                    )
-                    .select(
-                        "id,student_name,register_no,active"
-                    )
-                    .eq(
-                        "class_id",
+            let everyone;
+
+            try {
+                everyone =
+                    await database.loadEveryStudent(
                         selectedTeacherClass.id
                     );
-
-
-            if (
-                everyoneResult.error
-            ) {
-
-                alert(
-                    everyoneResult.error.message
-                );
-
+            }
+            catch (error) {
+                alert(error.message);
                 return;
             }
-
-
-            const everyone =
-                everyoneResult.data ||
-                [];
 
 
             const holder =
@@ -19197,30 +18800,11 @@ addStudentButton.addEventListener(
                 }
 
 
-                const released =
-                    await sb
-                        .from(
-                            "students"
-                        )
-                        .update({
-                            register_no:
-                                null
-                        })
-                        .eq(
-                            "id",
-                            holder.id
-                        );
-
-
-                if (
-                    released.error
-                ) {
-
-                    alert(
-                        released.error.message
-                    );
-
-
+                try {
+                    await database.clearRegisterNumber(holder.id);
+                }
+                catch (error) {
+                    alert(error.message);
                     return;
                 }
             }
@@ -19239,38 +18823,16 @@ addStudentButton.addEventListener(
                 );
 
 
-            const {
-                error
-            } =
-                await sb
-                    .from(
-                        "students"
-                    )
-                    .insert({
-
-                        class_id:
-                            selectedTeacherClass.id,
-
-                        register_no:
-                            requestedRegister ||
-                            maxRegister +
-                            1,
-
-                        student_name:
-                            name,
-
-                        active:
-                            true
-                    });
-
-
-            if (error) {
-
-                alert(
-                    error.message
-                );
-
-
+            try {
+                await database.addStudents([{
+                    class_id: selectedTeacherClass.id,
+                    register_no: requestedRegister || maxRegister + 1,
+                    student_name: name,
+                    active: true
+                }]);
+            }
+            catch (error) {
+                alert(error.message);
                 return;
             }
         }
@@ -19737,11 +19299,7 @@ async function loadHandInSummary(
 
     const [roster, projects, members] =
         await Promise.all([
-            sb
-                .from("students")
-                .select("id,student_name,class_id,register_no")
-                .in("class_id", classes.map(item => item.id))
-                .eq("active", true),
+            database.loadStudents(classes.map(item => item.id)),
             sb
                 .from("submissions")
                 .select("id,status,class_id,primary_student_id,submission_number")
@@ -19770,7 +19328,7 @@ async function loadHandInSummary(
 
     return handInSummary({
         classes,
-        roster: rowsOrThrow(roster),
+        roster,
         projects: projectRows,
         members: rowsOrThrow(members),
         reviews
